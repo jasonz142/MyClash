@@ -11,4 +11,6 @@
   - `360buyimg.com`
 
 ## FlClash 脚本地址
-`https://raw.githubusercontent.com/jasonz142/MyClash/main/Script/concordScript.js`
+```text
+https://raw.githubusercontent.com/jasonz142/MyClash/main/Script/concordScript.js
+```
