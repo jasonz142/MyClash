@@ -738,9 +738,20 @@ const serviceConfigs = [
         url: `${ruleSetBaseUrl}geosite/category-ads.mrs`,
         path: './ruleset/category-ads.mrs',
       },
+      'adblockmihomo': {
+        ...domainRuleProviderBase,
+        interval: 28800,
+        url: 'https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockmihomo.mrs',
+        path: './ruleset/adblockmihomo.mrs',
+      },
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: ['RULE-SET,category-ads,AdBlock'],
+    rules: [
+      'DOMAIN-SUFFIX,jd.com,DIRECT',
+      'DOMAIN-SUFFIX,360buyimg.com,DIRECT',
+      'RULE-SET,category-ads,AdBlock',
+      'RULE-SET,adblockmihomo,AdBlock',
+    ],
   },
 ];
 
