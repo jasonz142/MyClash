@@ -22,6 +22,7 @@ const ruleOptionsEnable = {
   AI: true, // 国外AI服务
   Telegram: true, // Telegram通讯软件
   Steam: true, // Steam游戏平台
+  EHentai: true, // E-Hentai网站
   AdBlock: true, // 广告拦截
 
   // 节点策略组
@@ -411,6 +412,21 @@ const serviceConfigs = [
     icon: `${iconBaseUrl}Steam.svg`,
     rules: ['RULE-SET,steam,Steam'],
     ipRules: ['RULE-SET,steam_ip,Steam'],
+  },
+  {
+    name: 'EHentai',
+    baseOption: selectBaseOption,
+    direct: true,
+    defaultSelected: '美国',
+    providers: {
+      ehentai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/ehentai.mrs`,
+        path: './ruleset/ehentai.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}EHentai.svg`,
+    rules: ['RULE-SET,ehentai,EHentai'],
   },
   {
     name: 'AdBlock',

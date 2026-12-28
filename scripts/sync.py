@@ -39,12 +39,61 @@ NEW_RULES = """    rules: [
       'RULE-SET,adblockmihomo,AdBlock',
     ],"""
 
-def patch_content(content):
+LITE_EHENTAI_OPTION_OLD = """  Steam: true, // Steam游戏平台
+  AdBlock: true, // 广告拦截"""
+
+LITE_EHENTAI_OPTION_NEW = """  Steam: true, // Steam游戏平台
+  EHentai: true, // E-Hentai网站
+  AdBlock: true, // 广告拦截"""
+
+LITE_EHENTAI_GROUP_OLD = """  {
+    name: 'AdBlock',
+    baseOption: selectBaseOption,
+    reject: true,
+    priority: true,"""
+
+LITE_EHENTAI_GROUP_NEW = """  {
+    name: 'EHentai',
+    baseOption: selectBaseOption,
+    direct: true,
+    defaultSelected: '美国',
+    providers: {
+      ehentai: {
+        ...domainRuleProviderBase,
+        url: `${ruleSetBaseUrl}geosite/ehentai.mrs`,
+        path: './ruleset/ehentai.mrs',
+      },
+    },
+    icon: `${iconBaseUrl}EHentai.svg`,
+    rules: ['RULE-SET,ehentai,EHentai'],
+  },
+  {
+    name: 'AdBlock',
+    baseOption: selectBaseOption,
+    reject: true,
+    priority: true,"""
+
+def patch_adblock(content):
     if 'adblockmihomo' in content:
         return content
     if OLD_PROVIDER not in content or OLD_RULES not in content:
         raise RuntimeError('上游结构变化，补丁边界匹配失败')
     return content.replace(OLD_PROVIDER, NEW_PROVIDER).replace(OLD_RULES, NEW_RULES)
+
+def patch_lite_ehentai(content):
+    if 'EHentai' in content:
+        return content
+    if LITE_EHENTAI_OPTION_OLD not in content or LITE_EHENTAI_GROUP_OLD not in content:
+        raise RuntimeError('精简版结构变化，EHentai 补丁边界匹配失败')
+    return content.replace(LITE_EHENTAI_OPTION_OLD, LITE_EHENTAI_OPTION_NEW, 1).replace(
+        LITE_EHENTAI_GROUP_OLD, LITE_EHENTAI_GROUP_NEW, 1
+    )
+
+def patch_content(content, target_path=None):
+    content = patch_adblock(content)
+    if target_path == 'Script/concordScriptLite.js':
+        content = patch_lite_ehentai(content)
+    return content
 
 def main():
     # 记录上游最新 SHA
@@ -58,7 +107,7 @@ def main():
     for upstream_name, target_path in TARGETS:
         print(f'同步 {upstream_name}...')
         content = urllib.request.urlopen(UPSTREAM_BASE + upstream_name, timeout=30).read().decode('utf-8')
-        content = patch_content(content)
+        content = patch_content(content, target_path)
         Path(target_path).write_text(content, encoding='utf-8')
         print(f'✅ {target_path} 完成')
 
