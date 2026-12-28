@@ -738,7 +738,7 @@ const serviceConfigs = [
         url: `${ruleSetBaseUrl}geosite/category-ads.mrs`,
         path: './ruleset/category-ads.mrs',
       },
-      'adblockmihomo': {
+      adblockmihomo: {
         ...domainRuleProviderBase,
         interval: 28800,
         url: 'https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockmihomo.mrs',
