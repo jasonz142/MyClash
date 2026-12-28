@@ -5,9 +5,7 @@
 ## 个人定制内容
 - 自动同步上游 `Script/concordScript.js` 和 `Script/concordScriptLite.js`
 - AdBlock 组新增 `adblockmihomo` 规则集（217heidai/adblockfilters 规则10，8小时更新）
-- 放行京东主域及图片域，避免广告规则误杀：
-  - `jd.com`
-  - `360buyimg.com`
+- 放行京东图片域，避免被去广告规则误杀：`360buyimg.com`
 
 ## FlClash 脚本地址
 

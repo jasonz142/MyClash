@@ -445,7 +445,6 @@ const functionalGroupConfigs = [
     },
     icon: `${iconBaseUrl}AdBlock.svg`,
     rules: [
-      'DOMAIN-SUFFIX,jd.com,DIRECT',
       'DOMAIN-SUFFIX,360buyimg.com,DIRECT',
       'RULE-SET,category-ads,AdBlock',
       'RULE-SET,adblockmihomo,AdBlock',

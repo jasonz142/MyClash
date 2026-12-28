@@ -54,7 +54,6 @@ NEW_PROVIDER = """      'category-ads': {
 OLD_RULES = """    rules: ['RULE-SET,category-ads,AdBlock'],"""
 
 NEW_RULES = """    rules: [
-      'DOMAIN-SUFFIX,jd.com,DIRECT',
       'DOMAIN-SUFFIX,360buyimg.com,DIRECT',
       'RULE-SET,category-ads,AdBlock',
       'RULE-SET,adblockmihomo,AdBlock',
