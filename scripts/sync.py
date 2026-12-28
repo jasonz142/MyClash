@@ -4,12 +4,32 @@ import urllib.request
 from pathlib import Path
 
 UPSTREAM_REPO = 'https://github.com/AIsouler/MyClash.git'
-UPSTREAM_BASE = 'https://raw.githubusercontent.com/AIsouler/MyClash/main/Script/'
+UPSTREAM_ROOT = 'https://raw.githubusercontent.com/AIsouler/MyClash/main/'
+UPSTREAM_BASE = UPSTREAM_ROOT + 'Script/'
 SHA_FILE = Path('upstream.sha')
 
+# 全部上游脚本：concord 两个套用定制补丁，mihomo 两个保持上游原样
 TARGETS = [
     ('concordScript.js', 'Script/concordScript.js'),
     ('concordScriptLite.js', 'Script/concordScriptLite.js'),
+    ('mihomoScript.js', 'Script/mihomoScript.js'),
+    ('mihomoScriptLite.js', 'Script/mihomoScriptLite.js'),
+]
+
+# 上游测试文件一并同步，避免脚本更新后测试断言过期导致 CI 变红
+TEST_FILES = [
+    'Test/README.md',
+    'Test/dns_test.yaml',
+    'Test/package.json',
+    'Test/run-tests.js',
+    'Test/lib/fixtures.js',
+    'Test/lib/harness.js',
+    'Test/lib/loader.js',
+    'Test/lib/options.js',
+    'Test/lib/quickjs-check.js',
+    'Test/lib/scripts.js',
+    'Test/suites/integration.js',
+    'Test/suites/unit.js',
 ]
 
 OLD_PROVIDER = """      'category-ads': {
@@ -90,9 +110,11 @@ def patch_lite_ehentai(content):
     )
 
 def patch_content(content, target_path=None):
-    content = patch_adblock(content)
-    if target_path == 'Script/concordScriptLite.js':
-        content = patch_lite_ehentai(content)
+    # 只对 concord 脚本打定制补丁，mihomo 脚本保持上游原样
+    if target_path and target_path.startswith('Script/concord'):
+        content = patch_adblock(content)
+        if target_path == 'Script/concordScriptLite.js':
+            content = patch_lite_ehentai(content)
     return content
 
 def main():
@@ -110,6 +132,12 @@ def main():
         content = patch_content(content, target_path)
         Path(target_path).write_text(content, encoding='utf-8')
         print(f'✅ {target_path} 完成')
+
+    for rel_path in TEST_FILES:
+        print(f'同步 {rel_path}...')
+        content = urllib.request.urlopen(UPSTREAM_ROOT + rel_path, timeout=30).read().decode('utf-8')
+        Path(rel_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(rel_path).write_text(content, encoding='utf-8')
 
 if __name__ == '__main__':
     try:
