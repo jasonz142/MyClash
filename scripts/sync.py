@@ -1,3 +1,4 @@
+import re
 import subprocess
 import sys
 import urllib.request
@@ -59,40 +60,6 @@ NEW_RULES = """    rules: [
       'RULE-SET,adblockmihomo,AdBlock',
     ],"""
 
-LITE_EHENTAI_OPTION_OLD = """  Steam: true, // Steam游戏平台
-  AdBlock: true, // 广告拦截"""
-
-LITE_EHENTAI_OPTION_NEW = """  Steam: true, // Steam游戏平台
-  EHentai: true, // E-Hentai网站
-  AdBlock: true, // 广告拦截"""
-
-LITE_EHENTAI_GROUP_OLD = """  {
-    name: 'AdBlock',
-    baseOption: selectBaseOption,
-    reject: true,
-    priority: true,"""
-
-LITE_EHENTAI_GROUP_NEW = """  {
-    name: 'EHentai',
-    baseOption: selectBaseOption,
-    direct: true,
-    defaultSelected: '美国',
-    providers: {
-      ehentai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/ehentai.mrs`,
-        path: './ruleset/ehentai.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}EHentai.svg`,
-    rules: ['RULE-SET,ehentai,EHentai'],
-  },
-  {
-    name: 'AdBlock',
-    baseOption: selectBaseOption,
-    reject: true,
-    priority: true,"""
-
 def patch_adblock(content):
     if 'adblockmihomo' in content:
         return content
@@ -100,21 +67,95 @@ def patch_adblock(content):
         raise RuntimeError('上游结构变化，补丁边界匹配失败')
     return content.replace(OLD_PROVIDER, NEW_PROVIDER).replace(OLD_RULES, NEW_RULES)
 
-def patch_lite_ehentai(content):
-    if 'EHentai' in content:
-        return content
-    if LITE_EHENTAI_OPTION_OLD not in content or LITE_EHENTAI_GROUP_OLD not in content:
-        raise RuntimeError('精简版结构变化，EHentai 补丁边界匹配失败')
-    return content.replace(LITE_EHENTAI_OPTION_OLD, LITE_EHENTAI_OPTION_NEW, 1).replace(
-        LITE_EHENTAI_GROUP_OLD, LITE_EHENTAI_GROUP_NEW, 1
+def extract_ehentai_group(full_content):
+    """从上游全量版提取 EHentai 分组代码块（含最新规则集地址/图标等配置）。"""
+    lines = full_content.splitlines()
+    name_idx = next(
+        (i for i, line in enumerate(lines) if re.match(r"^\s*name:\s*['\"]EHentai['\"],\s*$", line)),
+        None,
     )
+    if name_idx is None:
+        raise RuntimeError('上游全量版缺少 EHentai 分组，无法同步到精简版')
 
-def patch_content(content, target_path=None):
+    start = name_idx
+    while start >= 0 and not re.match(r'^[ \t]*\{[ \t]*$', lines[start]):
+        start -= 1
+    if start < 0:
+        raise RuntimeError('未能定位上游全量版 EHentai 分组起始位置')
+
+    indent = re.match(r'^([ \t]*)', lines[start]).group(1)
+    close_re = re.compile(r'^' + re.escape(indent) + r'\},?[ \t]*$')
+    end = name_idx + 1
+    while end < len(lines) and not close_re.match(lines[end]):
+        end += 1
+    if end >= len(lines):
+        raise RuntimeError('未能定位上游全量版 EHentai 分组结束位置')
+
+    block = lines[start : end + 1]
+    if not block[-1].rstrip().endswith(','):
+        block[-1] = block[-1].rstrip() + ','
+    return block, indent
+
+def patch_lite_ehentai(content, full_content=None):
+    # 上游精简版若已自带 EHentai 分组，则无需重复注入
+    if re.search(r"^\s*name:\s*['\"]EHentai['\"],", content, re.M):
+        return content
+    if full_content is None:
+        raise RuntimeError('缺少上游全量版内容，无法提取 EHentai 分组')
+
+    group_lines, src_indent = extract_ehentai_group(full_content)
+    lines = content.splitlines()
+
+    # 1) 在 ruleOptionsEnable 中补 EHentai 开关
+    if not re.search(r'^\s*EHentai:\s*true,', content, re.M):
+        option_anchor = next(
+            (i for i, line in enumerate(lines) if re.match(r'^\s*Steam:\s*(?:true|false),', line)),
+            None,
+        )
+        insert_after = True
+        if option_anchor is None:
+            option_anchor = next(
+                (i for i, line in enumerate(lines) if re.match(r'^\s*AdBlock:\s*(?:true|false),', line)),
+                None,
+            )
+            insert_after = False
+        if option_anchor is None:
+            raise RuntimeError('精简版结构变化，未能定位 ruleOptionsEnable 开关插入位置')
+        indent = re.match(r'^([ \t]*)', lines[option_anchor]).group(1)
+        option_line = f'{indent}EHentai: true, // E-Hentai网站'
+        lines.insert(option_anchor + 1 if insert_after else option_anchor, option_line)
+
+    # 2) 在 AdBlock 分组前插入从全量版提取的 EHentai 分组
+    ad_name_idx = next(
+        (i for i, line in enumerate(lines) if re.match(r"^\s*name:\s*['\"]AdBlock['\"],", line)),
+        None,
+    )
+    if ad_name_idx is None:
+        raise RuntimeError('精简版结构变化，未能定位 AdBlock 分组位置')
+    start = ad_name_idx
+    while start >= 0 and not re.match(r'^[ \t]*\{[ \t]*$', lines[start]):
+        start -= 1
+    if start < 0:
+        raise RuntimeError('未能定位精简版 AdBlock 分组起始位置')
+    dst_indent = re.match(r'^([ \t]*)', lines[start]).group(1)
+    reindented = []
+    for line in group_lines:
+        if not line.strip():
+            reindented.append(line)
+        elif line.startswith(src_indent):
+            reindented.append(dst_indent + line[len(src_indent) :])
+        else:
+            reindented.append(dst_indent + line.lstrip())
+    lines[start:start] = reindented
+
+    return '\n'.join(lines) + ('\n' if content.endswith('\n') else '')
+
+def patch_content(content, target_path=None, full_content=None):
     # 只对 concord 脚本打定制补丁，mihomo 脚本保持上游原样
     if target_path and target_path.startswith('Script/concord'):
         content = patch_adblock(content)
         if target_path == 'Script/concordScriptLite.js':
-            content = patch_lite_ehentai(content)
+            content = patch_lite_ehentai(content, full_content)
     return content
 
 def main():
@@ -126,10 +167,16 @@ def main():
     SHA_FILE.write_text(upstream_sha + '\n', encoding='utf-8')
     print(f'上游 SHA: {upstream_sha}')
 
+    raw_cache = {}
     for upstream_name, target_path in TARGETS:
         print(f'同步 {upstream_name}...')
-        content = urllib.request.urlopen(UPSTREAM_BASE + upstream_name, timeout=30).read().decode('utf-8')
-        content = patch_content(content, target_path)
+        raw_cache[target_path] = urllib.request.urlopen(
+            UPSTREAM_BASE + upstream_name, timeout=30
+        ).read().decode('utf-8')
+
+    full_upstream = raw_cache['Script/concordScript.js']
+    for _, target_path in TARGETS:
+        content = patch_content(raw_cache[target_path], target_path, full_upstream)
         Path(target_path).write_text(content, encoding='utf-8')
         print(f'✅ {target_path} 完成')
 
