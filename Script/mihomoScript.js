@@ -33,17 +33,18 @@ const ruleOptionsEnable = {
   Steam: true, // Steam游戏平台
   TikTok: true, // TikTok视频平台
   Twitter: true, // Twitter社交平台
-  Reddit: true, // Reddit论坛
   Meta: true, // Meta服务
-  Line: true, // Line通讯软件
   Netflix: true, // Netflix视频平台
   Emby: true, // Emby媒体服务
-  PikPak: true, // PikPak网盘服务
   Spotify: true, // Spotify音乐服务
-  Crypto: true, // 加密货币相关服务
-  PayPal: true, // PayPal支付服务
-  Patreon: true, // Patreon创作者赞助平台
-  EHentai: true, // E-Hentai网站
+  Cloudflare: false, // Cloudflare服务
+  Reddit: false, // Reddit论坛
+  Line: false, // Line通讯软件
+  PikPak: false, // PikPak网盘服务
+  Crypto: false, // 加密货币相关服务
+  PayPal: false, // PayPal支付服务
+  EHentai: false, // E-Hentai网站
+  Patreon: false, // Patreon创作者赞助平台
   AdBlock: true, // 广告拦截
 
   // 节点策略组
@@ -53,6 +54,14 @@ const ruleOptionsEnable = {
   新加坡: true, // 新加坡节点策略组
   台湾: true, // 台湾节点策略组
   韩国: false, // 韩国节点策略组
+  英国: false, // 英国节点策略组
+  法国: false, // 法国节点策略组
+  德国: false, // 德国节点策略组
+  加拿大: false, // 加拿大节点策略组
+  澳大利亚: false, // 澳大利亚节点策略组
+  俄罗斯: false, // 俄罗斯节点策略组
+  印度: false, // 印度节点策略组
+  马来西亚: false, // 马来西亚节点策略组
   低倍率节点: true, // 低倍率节点策略组
   高倍率节点: true, // 高倍率节点策略组
   家宽节点: true, // 家宽节点策略组
@@ -60,6 +69,7 @@ const ruleOptionsEnable = {
   // 以下为非分流策略配置
   极简国内外分流模式: false, // 是否启用极简国内外分流模式
   生成节点自动选择组: true, // 是否为各节点策略组生成“名称-自动选择”组
+  合并订阅时区分节点组: false, // 是否为节点组名称追加“-配置名称”（如“香港-机场”），用于 Bettbox 合并订阅时为不同配置生成独立节点组
   隐藏节点手动选择组: false, // 是否隐藏各节点策略组的手动选择组及“直连”组
   分流组添加所有节点: false, // 是否为各分流组添加全部节点（拒绝类分流组除外）
   过滤低倍率节点: false, // 是否过滤低倍率节点
@@ -114,7 +124,7 @@ const customProxyConfigs = [];
 const dialerProxyName = '链式中转';
 
 // 定义全局排除节点的正则表达式，用于过滤非地区的信息节点
-const excludeFilter =
+const excludeRegex =
   /群|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|地址|频道|电报|无法|说明|提示|访问|支持|教程|关注|更新|作者|加入|超时|收藏|优惠|福利|邀请|好友|失联|选择|剩余|公益|发布|DIZTNA|通路|登录|禁止|定时|渠道|牢记|永久|余额|阁下|本站|刷新|导航|建议|重置|以下|过滤|⚠️|@|t\.me\/\+|\bexpire\b|\bhttps?:\/\/|\.com|\btraffic\b/iu;
 
 // 屏蔽代理QUIC流量
@@ -122,8 +132,8 @@ const blockForeignQuicRules = [
   'AND,((NETWORK,UDP),(DST-PORT,443),(NOT,((OR,((RULE-SET,cn),(RULE-SET,cn_ip,no-resolve)))))),REJECT',
 ];
 
-// 直连节点
-const directProxies = [
+// 定义直连节点
+const directProxyConfigs = [
   {
     name: '🇨🇳 直连 | 双栈',
     type: 'direct',
@@ -202,15 +212,72 @@ const nodeGroupConfigs = [
     name: '韩国',
     type: 'region',
     flag: '🇰🇷',
-    regex: /🇰🇷|韩国|南韩|首尔|釜山|(?<![A-Za-z])(?:KR|KOR)(?![A-Za-z])|korea|seoul/i,
+    regex: /🇰🇷|韩国|南韩|首尔|釜山|(?<![A-Za-z])(?:KR|KOR)(?![A-Za-z])|korea/i,
     icon: `${iconBaseUrl}Korea.svg`,
+  },
+  {
+    name: '英国',
+    type: 'region',
+    flag: '🇬🇧',
+    regex:
+      /🇬🇧|英国|伦敦|曼彻斯特|(?<![A-Za-z])UK(?![A-Za-z])|(?:^|[^\d\s])\s*(?<![A-Za-z])GBR?(?![A-Za-z])|united\s*kingdom|britain|england/i,
+    icon: `${iconBaseUrl}UnitedKingdom.svg`,
+  },
+  {
+    name: '法国',
+    type: 'region',
+    flag: '🇫🇷',
+    regex: /🇫🇷|法国|巴黎|马赛|(?<![A-Za-z])FRA?(?![A-Za-z])|france/i,
+    icon: `${iconBaseUrl}France.svg`,
+  },
+  {
+    name: '德国',
+    type: 'region',
+    flag: '🇩🇪',
+    regex: /🇩🇪|德国|柏林|慕尼黑|法兰克福|(?<![A-Za-z])DEU?(?![A-Za-z])|germany/i,
+    icon: `${iconBaseUrl}Germany.svg`,
+  },
+  {
+    name: '加拿大',
+    type: 'region',
+    flag: '🇨🇦',
+    regex: /🇨🇦|加拿大|多伦多|温哥华|蒙特利尔|(?<![A-Za-z])CAN?(?![A-Za-z])|canada/i,
+    icon: `${iconBaseUrl}Canada.svg`,
+  },
+  {
+    name: '澳大利亚',
+    type: 'region',
+    flag: '🇦🇺',
+    regex: /🇦🇺|澳大利亚|澳洲|悉尼|墨尔本|布里斯班|珀斯|(?<![A-Za-z])AUS?(?![A-Za-z])|australia/i,
+    icon: `${iconBaseUrl}Australia.svg`,
+  },
+  {
+    name: '俄罗斯',
+    type: 'region',
+    flag: '🇷🇺',
+    regex: /🇷🇺|俄罗斯|俄国|莫斯科|圣彼得堡|(?<![A-Za-z])RUS?(?![A-Za-z])|russia/i,
+    icon: `${iconBaseUrl}Russia.svg`,
+  },
+  {
+    name: '印度',
+    type: 'region',
+    flag: '🇮🇳',
+    regex: /🇮🇳|印度|孟买|新德里|班加罗尔|(?<![A-Za-z])IND?(?![A-Za-z])|india/i,
+    icon: `${iconBaseUrl}India.svg`,
+  },
+  {
+    name: '马来西亚',
+    type: 'region',
+    flag: '🇲🇾',
+    regex: /🇲🇾|马来西亚|吉隆坡|(?<![A-Za-z])MYS?(?![A-Za-z])|malaysia/i,
+    icon: `${iconBaseUrl}Malaysia.svg`,
   },
 
   {
     name: lowRateGroupName,
     type: 'rate',
     regex:
-      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?!\.))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/i,
+      /^(?!.*(?:剩|期)).*(?:(?<![\d.])0(\.[0-5]|[*×✕✖⨯⨉x倍]))|(?:[*×✕✖⨯⨉x]0(?:\s|$))|低倍|实验性|(?<![A-Za-z])free(?![A-Za-z])/i,
     icon: `${iconBaseUrl}Available.svg`,
   },
   {
@@ -243,94 +310,52 @@ const ipCidrRuleProviderBase = {
   behavior: 'ipcidr',
 };
 
+/**
+ * 生成域名规则集 provider 配置（geosite）
+ *
+ * @param {string} file 规则集文件名（geosite 目录下，不含 .mrs）
+ * @param {string} [path=file] 本地缓存文件名（ruleset 目录下，不含 .mrs）
+ */
+const createDomainRuleProvider = (file, path = file) => ({
+  ...domainRuleProviderBase,
+  url: `${ruleSetBaseUrl}geosite/${file}.mrs`,
+  path: `./ruleset/${path}.mrs`,
+  'path-in-bundle': `geo/geosite/${file}.mrs`,
+});
+
+/**
+ * 生成 IP 规则集 provider 配置（geoip）
+ *
+ * @param {string} file 规则集文件名（geoip 目录下，不含 .mrs）
+ * @param {string} [path=`${file}_ip`] 本地缓存文件名（ruleset 目录下，不含 .mrs）
+ */
+const createIpRuleProvider = (file, path = `${file}_ip`) => ({
+  ...ipCidrRuleProviderBase,
+  url: `${ruleSetBaseUrl}geoip/${file}.mrs`,
+  path: `./ruleset/${path}.mrs`,
+  'path-in-bundle': `geo/geoip/${file}.mrs`,
+});
+
 // 定义基础 Rule Providers
 const baseRuleProviders = {
   // --- 直连规则集 ---
-
-  private: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/private.mrs`,
-    path: './ruleset/private.mrs',
-    'path-in-bundle': 'geo/geosite/private.mrs',
-  },
-  private_ip: {
-    ...ipCidrRuleProviderBase,
-    url: `${ruleSetBaseUrl}geoip/private.mrs`,
-    path: './ruleset/private_ip.mrs',
-    'path-in-bundle': 'geo/geoip/private.mrs',
-  },
-  games_cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/category-games@cn.mrs`,
-    path: './ruleset/category-games@cn.mrs',
-    'path-in-bundle': 'geo/geosite/category-games@cn.mrs',
-  },
-  games_download_cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/category-game-platforms-download@cn.mrs`,
-    path: './ruleset/category-game-platforms-download@cn.mrs',
-    'path-in-bundle': 'geo/geosite/category-game-platforms-download@cn.mrs',
-  },
-  synology: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/synology.mrs`,
-    path: './ruleset/synology.mrs',
-    'path-in-bundle': 'geo/geosite/synology.mrs',
-  },
-  nvidia_cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/nvidia@cn.mrs`,
-    path: './ruleset/nvidia@cn.mrs',
-    'path-in-bundle': 'geo/geosite/nvidia@cn.mrs',
-  },
-  apple_cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/apple@cn.mrs`,
-    path: './ruleset/apple@cn.mrs',
-    'path-in-bundle': 'geo/geosite/apple@cn.mrs',
-  },
-  microsoft_cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/microsoft@cn.mrs`,
-    path: './ruleset/microsoft@cn.mrs',
-    'path-in-bundle': 'geo/geosite/microsoft@cn.mrs',
-  },
-  'geolocation-cn': {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/geolocation-cn.mrs`,
-    path: './ruleset/geolocation-cn.mrs',
-    'path-in-bundle': 'geo/geosite/geolocation-cn.mrs',
-  },
-  cn_ip: {
-    ...ipCidrRuleProviderBase,
-    url: `${ruleSetBaseUrl}geoip/cn.mrs`,
-    path: './ruleset/cn_ip.mrs',
-    'path-in-bundle': 'geo/geoip/cn.mrs',
-  },
+  private: createDomainRuleProvider('private'),
+  private_ip: createIpRuleProvider('private'),
+  games_cn: createDomainRuleProvider('category-games@cn'),
+  games_download_cn: createDomainRuleProvider('category-game-platforms-download@cn'),
+  synology: createDomainRuleProvider('synology'),
+  nvidia_cn: createDomainRuleProvider('nvidia@cn'),
+  apple_cn: createDomainRuleProvider('apple@cn'),
+  microsoft_cn: createDomainRuleProvider('microsoft@cn'),
+  'geolocation-cn': createDomainRuleProvider('geolocation-cn'),
+  cn_ip: createIpRuleProvider('cn'),
 
   // --- 代理规则集 ---
-
-  'geolocation-!cn': {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/geolocation-!cn.mrs`,
-    path: './ruleset/geolocation-!cn.mrs',
-    'path-in-bundle': 'geo/geosite/geolocation-!cn.mrs',
-  },
+  'geolocation-!cn': createDomainRuleProvider('geolocation-!cn'),
 
   // --- 其他规则集 ---
-
-  fakeip_filter: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/fakeip-filter.mrs`,
-    path: './ruleset/fakeip-filter.mrs',
-    'path-in-bundle': 'geo/geosite/fakeip-filter.mrs',
-  },
-  cn: {
-    ...domainRuleProviderBase,
-    url: `${ruleSetBaseUrl}geosite/cn.mrs`,
-    path: './ruleset/cn.mrs',
-    'path-in-bundle': 'geo/geosite/cn.mrs',
-  },
+  fakeip_filter: createDomainRuleProvider('fakeip-filter'),
+  cn: createDomainRuleProvider('cn'),
 };
 
 // 策略组公共配置
@@ -359,8 +384,8 @@ const urlTestBaseOption = {
   hidden: true,
 };
 
-// 定义基础策略组
-const baseGroups = [
+// 定义基础策略组配置
+const baseGroupConfigs = [
   {
     name: '手动选择',
     baseOption: selectBaseOption,
@@ -373,426 +398,156 @@ const baseGroups = [
   },
 ];
 
+/**
+ * 生成常规分流组配置：只补全重复样板，其余字段原样透传。
+ * - 声明 ruleSetName 时生成域名规则集 provider：provider 键名、本地缓存名与 `RULE-SET,<ruleSetName>,<name>` 引用名均为 ruleSetName，
+ *   远端 geosite 文件名默认同 ruleSetName，可由 remoteFile 指定；
+ * - 声明 ipRuleSetName 时生成 `${ipRuleSetName}_ip` provider 与对应 IP RULE-SET 规则：provider 键名、本地缓存名与引用名均为 `${ipRuleSetName}_ip`，
+ *   远端 geoip 文件名默认同 ipRuleSetName，可由 ipRemoteFile 指定；
+ * - 额外 provider 通过 providers 传入：并入默认 provider 之后（同键整对象替换，不做字段级合并），其规则需在 rules / ipRules 中手写；
+ * - 额外规则通过 rules / ipRules 传入：原样排在默认 RULE-SET 规则之前；
+ * - 需要完全自定义的分组可直接写原生配置对象，与工厂调用混排在 functionalGroupConfigs 中。
+ *
+ * @param {string} name 策略组名称
+ * @param {object} options 分流策略组配置项
+ * @param {string} options.icon 图标文件名（不含目录前缀与 .svg 后缀）
+ * @param {string} [options.ruleSetName] 默认域名规则集名称（同时作为 provider 键名、本地缓存名与 RULE-SET 引用名）
+ * @param {string} [options.remoteFile=options.ruleSetName] 默认域名规则集的远端 geosite 文件名（与 ruleSetName 不同时指定）
+ * @param {string} [options.ipRuleSetName] 默认 IP 规则集名称（provider 键名、本地缓存名与 RULE-SET 引用名自动加 `_ip` 后缀）
+ * @param {string} [options.ipRemoteFile=options.ipRuleSetName] 默认 IP 规则集的远端 geoip 文件名（与 ipRuleSetName 不同时指定）
+ * @param {boolean} [options.direct=false] 是否为直连分流组
+ * @param {boolean} [options.reject=false] 是否为拒绝分流组
+ * @param {boolean} [options.priority=false] 是否作为优先规则
+ * @param {string|string[]} [options.defaultSelected] 默认选中项；数组时按顺序取第一个可用项
+ * @param {object} [options.providers] 额外 provider 映射，并入默认 provider 之后（同键整对象替换）
+ * @param {string[]} [options.rules] 额外规则，排在默认域名 RULE-SET 规则之前
+ * @param {string[]} [options.ipRules] 额外 IP 规则，排在默认 IP RULE-SET 规则之前
+ */
+function createFunctionalGroupConfig(name, options) {
+  const {
+    icon,
+    ruleSetName,
+    remoteFile = ruleSetName,
+    ipRuleSetName,
+    ipRemoteFile = ipRuleSetName,
+    direct,
+    reject,
+    priority,
+    defaultSelected,
+    providers = {},
+    rules = [],
+    ipRules = [],
+  } = options;
+  const defaultProviders = {
+    ...(ruleSetName && { [ruleSetName]: createDomainRuleProvider(remoteFile, ruleSetName) }),
+    ...(ipRuleSetName && {
+      [`${ipRuleSetName}_ip`]: createIpRuleProvider(ipRemoteFile, `${ipRuleSetName}_ip`),
+    }),
+  };
+  const finalRules = [...rules, ...(ruleSetName ? [`RULE-SET,${ruleSetName},${name}`] : [])];
+  const finalIpRules = [...ipRules, ...(ipRuleSetName ? [`RULE-SET,${ipRuleSetName}_ip,${name}`] : [])];
+
+  return {
+    name,
+    baseOption: selectBaseOption,
+    ...(direct && { direct: true }),
+    ...(reject && { reject: true }),
+    ...(priority && { priority: true }),
+    ...(defaultSelected !== undefined && { defaultSelected }),
+    providers: { ...defaultProviders, ...providers },
+    icon: `${iconBaseUrl}${icon}.svg`,
+    rules: finalRules,
+    ...(finalIpRules.length > 0 && { ipRules: finalIpRules }),
+  };
+}
+
 // 定义分流策略组配置
 const functionalGroupConfigs = [
-  {
-    name: 'FCM',
-    baseOption: selectBaseOption,
+  createFunctionalGroupConfig('FCM', { ruleSetName: 'googlefcm', icon: 'Fcm', direct: true, defaultSelected: '直连' }),
+  createFunctionalGroupConfig('YouTube', { ruleSetName: 'youtube', icon: 'YouTube' }),
+  createFunctionalGroupConfig('Google', { ruleSetName: 'google', ipRuleSetName: 'google', icon: 'Google' }),
+  createFunctionalGroupConfig('AI', {
+    ruleSetName: 'ai',
+    remoteFile: 'category-ai-!cn',
+    icon: 'OpenAI',
+    defaultSelected: ['美国', '台湾', '新加坡', '日本'],
+    rules: ['DOMAIN,cdn.usefathom.com,AI', 'DOMAIN-SUFFIX,intercom.io,AI', 'DOMAIN-SUFFIX,intercomcdn.com,AI'],
+  }),
+  createFunctionalGroupConfig('GitHub', { ruleSetName: 'github', icon: 'GitHub' }),
+  createFunctionalGroupConfig('Microsoft', {
+    ruleSetName: 'microsoft',
+    ipRuleSetName: 'microsoft',
+    icon: 'Microsoft',
     direct: true,
-    defaultSelected: '直连',
-    providers: {
-      googlefcm: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/googlefcm.mrs`,
-        path: './ruleset/googlefcm.mrs',
-        'path-in-bundle': 'geo/geosite/googlefcm.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Fcm.svg`,
-    rules: ['RULE-SET,googlefcm,FCM'],
-  },
-  {
-    name: 'YouTube',
-    baseOption: selectBaseOption,
-    providers: {
-      youtube: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/youtube.mrs`,
-        path: './ruleset/youtube.mrs',
-        'path-in-bundle': 'geo/geosite/youtube.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}YouTube.svg`,
-    rules: ['RULE-SET,youtube,YouTube'],
-  },
-  {
-    name: 'Google',
-    baseOption: selectBaseOption,
-    providers: {
-      google: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/google.mrs`,
-        path: './ruleset/google.mrs',
-        'path-in-bundle': 'geo/geosite/google.mrs',
-      },
-      google_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/google.mrs`,
-        path: './ruleset/google_ip.mrs',
-        'path-in-bundle': 'geo/geoip/google.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Google.svg`,
-    rules: ['RULE-SET,google,Google'],
-    ipRules: ['RULE-SET,google_ip,Google'],
-  },
-  {
-    name: 'AI',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      ai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ai-!cn.mrs`,
-        path: './ruleset/ai.mrs',
-        'path-in-bundle': 'geo/geosite/category-ai-!cn.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}OpenAI.svg`,
+  }),
+  createFunctionalGroupConfig('Apple', { ruleSetName: 'apple', ipRuleSetName: 'apple', icon: 'Apple', direct: true }),
+  createFunctionalGroupConfig('Telegram', { ruleSetName: 'telegram', ipRuleSetName: 'telegram', icon: 'Telegram' }),
+  createFunctionalGroupConfig('Steam', { ruleSetName: 'steam', ipRuleSetName: 'steam', icon: 'Steam', direct: true }),
+  createFunctionalGroupConfig('TikTok', {
+    ruleSetName: 'tiktok',
+    ipRuleSetName: 'tiktok',
+    icon: 'TikTok',
+    defaultSelected: '日本',
+  }),
+  createFunctionalGroupConfig('Twitter', { ruleSetName: 'twitter', ipRuleSetName: 'twitter', icon: 'Twitter' }),
+  createFunctionalGroupConfig('Meta', { ruleSetName: 'meta', ipRuleSetName: 'facebook', icon: 'Meta' }),
+  createFunctionalGroupConfig('Netflix', { ruleSetName: 'netflix', ipRuleSetName: 'netflix', icon: 'Netflix' }),
+  createFunctionalGroupConfig('Emby', {
+    ruleSetName: 'emby',
+    remoteFile: 'category-emby',
+    icon: 'Emby',
+    direct: true,
     rules: [
-      'RULE-SET,ai,AI',
-      'DOMAIN,cdn.usefathom.com,AI',
-      'DOMAIN-SUFFIX,intercom.io,AI',
-      'DOMAIN-SUFFIX,intercomcdn.com,AI',
+      'PROCESS-NAME,com.mountains.hills,Emby',
+      'PROCESS-NAME,com.hamhub.app,Emby',
+      'PROCESS-NAME,com.oumi.utility.media.hub,Emby',
+      'PROCESS-NAME,com.feifeiduck.capyplayer,Emby',
+      'PROCESS-NAME,com.attempt.afusekt,Emby',
+      'PROCESS-NAME,com.hush.yamby,Emby',
+      'PROCESS-NAME,com.railux.mobile,Emby',
+      'PROCESS-NAME,com.yumilo.player,Emby',
+      'PROCESS-NAME,HillsLite.exe,Emby',
+      'PROCESS-NAME,HillsPlayer.exe,Emby',
     ],
-  },
-  {
-    name: 'GitHub',
-    baseOption: selectBaseOption,
-    providers: {
-      github: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/github.mrs`,
-        path: './ruleset/github.mrs',
-        'path-in-bundle': 'geo/geosite/github.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}GitHub.svg`,
-    rules: ['RULE-SET,github,GitHub'],
-  },
-  {
-    name: 'Microsoft',
-    baseOption: selectBaseOption,
+  }),
+  createFunctionalGroupConfig('Spotify', {
+    ruleSetName: 'spotify',
+    ipRuleSetName: 'spotify',
+    icon: 'Spotify',
     direct: true,
-    providers: {
-      microsoft: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/microsoft.mrs`,
-        path: './ruleset/microsoft.mrs',
-        'path-in-bundle': 'geo/geosite/microsoft.mrs',
-      },
-      microsoft_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/microsoft.mrs`,
-        path: './ruleset/microsoft_ip.mrs',
-        'path-in-bundle': 'geo/geoip/microsoft.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Microsoft.svg`,
-    rules: ['RULE-SET,microsoft,Microsoft'],
-    ipRules: ['RULE-SET,microsoft_ip,Microsoft'],
-  },
-  {
-    name: 'Apple',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      apple: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/apple.mrs`,
-        path: './ruleset/apple.mrs',
-        'path-in-bundle': 'geo/geosite/apple.mrs',
-      },
-      apple_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/apple.mrs`,
-        path: './ruleset/apple_ip.mrs',
-        'path-in-bundle': 'geo/geoip/apple.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Apple.svg`,
-    rules: ['RULE-SET,apple,Apple'],
-    ipRules: ['RULE-SET,apple_ip,Apple'],
-  },
-  {
-    name: 'Telegram',
-    baseOption: selectBaseOption,
-    providers: {
-      telegram: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/telegram.mrs`,
-        path: './ruleset/telegram.mrs',
-        'path-in-bundle': 'geo/geosite/telegram.mrs',
-      },
-      telegram_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/telegram.mrs`,
-        path: './ruleset/telegram_ip.mrs',
-        'path-in-bundle': 'geo/geoip/telegram.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Telegram.svg`,
-    rules: ['RULE-SET,telegram,Telegram'],
-    ipRules: ['RULE-SET,telegram_ip,Telegram'],
-  },
-  {
-    name: 'Steam',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      steam: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/steam.mrs`,
-        path: './ruleset/steam.mrs',
-        'path-in-bundle': 'geo/geosite/steam.mrs',
-      },
-      steam_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/steam.mrs`,
-        path: './ruleset/steam_ip.mrs',
-        'path-in-bundle': 'geo/geoip/steam.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Steam.svg`,
-    rules: ['RULE-SET,steam,Steam'],
-    ipRules: ['RULE-SET,steam_ip,Steam'],
-  },
-  {
-    name: 'TikTok',
-    baseOption: selectBaseOption,
+  }),
+  createFunctionalGroupConfig('Cloudflare', {
+    ruleSetName: 'cloudflare',
+    ipRuleSetName: 'cloudflare',
+    icon: 'Cloudflare',
+  }),
+  createFunctionalGroupConfig('Reddit', { ruleSetName: 'reddit', icon: 'Reddit' }),
+  createFunctionalGroupConfig('Line', { ruleSetName: 'line', icon: 'Line' }),
+  createFunctionalGroupConfig('PikPak', { ruleSetName: 'pikpak', icon: 'PikPak', direct: true }),
+  createFunctionalGroupConfig('Crypto', {
+    ruleSetName: 'cryptocurrency',
+    remoteFile: 'category-cryptocurrency',
+    icon: 'Bitcoin',
     defaultSelected: '日本',
-    providers: {
-      tiktok: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/tiktok.mrs`,
-        path: './ruleset/tiktok.mrs',
-        'path-in-bundle': 'geo/geosite/tiktok.mrs',
-      },
-      tiktok_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/tiktok.mrs`,
-        path: './ruleset/tiktok_ip.mrs',
-        'path-in-bundle': 'geo/geoip/tiktok.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}TikTok.svg`,
-    rules: ['RULE-SET,tiktok,TikTok'],
-    ipRules: ['RULE-SET,tiktok_ip,TikTok'],
-  },
-  {
-    name: 'Twitter',
-    baseOption: selectBaseOption,
-    providers: {
-      twitter: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/twitter.mrs`,
-        path: './ruleset/twitter.mrs',
-        'path-in-bundle': 'geo/geosite/twitter.mrs',
-      },
-      twitter_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/twitter.mrs`,
-        path: './ruleset/twitter_ip.mrs',
-        'path-in-bundle': 'geo/geoip/twitter.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Twitter.svg`,
-    rules: ['RULE-SET,twitter,Twitter'],
-    ipRules: ['RULE-SET,twitter_ip,Twitter'],
-  },
-  {
-    name: 'Reddit',
-    baseOption: selectBaseOption,
-    providers: {
-      reddit: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/reddit.mrs`,
-        path: './ruleset/reddit.mrs',
-        'path-in-bundle': 'geo/geosite/reddit.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Reddit.svg`,
-    rules: ['RULE-SET,reddit,Reddit'],
-  },
-  {
-    name: 'Meta',
-    baseOption: selectBaseOption,
-    providers: {
-      meta: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/meta.mrs`,
-        path: './ruleset/meta.mrs',
-        'path-in-bundle': 'geo/geosite/meta.mrs',
-      },
-      facebook_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/facebook.mrs`,
-        path: './ruleset/facebook_ip.mrs',
-        'path-in-bundle': 'geo/geoip/facebook.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Meta.svg`,
-    rules: ['RULE-SET,meta,Meta'],
-    ipRules: ['RULE-SET,facebook_ip,Meta'],
-  },
-  {
-    name: 'Line',
-    baseOption: selectBaseOption,
-    providers: {
-      line: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/line.mrs`,
-        path: './ruleset/line.mrs',
-        'path-in-bundle': 'geo/geosite/line.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Line.svg`,
-    rules: ['RULE-SET,line,Line'],
-  },
-  {
-    name: 'Netflix',
-    baseOption: selectBaseOption,
-    providers: {
-      netflix: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/netflix.mrs`,
-        path: './ruleset/netflix.mrs',
-        'path-in-bundle': 'geo/geosite/netflix.mrs',
-      },
-      netflix_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/netflix.mrs`,
-        path: './ruleset/netflix_ip.mrs',
-        'path-in-bundle': 'geo/geoip/netflix.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Netflix.svg`,
-    rules: ['RULE-SET,netflix,Netflix'],
-    ipRules: ['RULE-SET,netflix_ip,Netflix'],
-  },
-  {
-    name: 'Emby',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      emby: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-emby.mrs`,
-        path: './ruleset/emby.mrs',
-        'path-in-bundle': 'geo/geosite/category-emby.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Emby.svg`,
-    rules: ['RULE-SET,emby,Emby'],
-  },
-  {
-    name: 'PikPak',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      pikpak: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/pikpak.mrs`,
-        path: './ruleset/pikpak.mrs',
-        'path-in-bundle': 'geo/geosite/pikpak.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}PikPak.svg`,
-    rules: ['RULE-SET,pikpak,PikPak'],
-  },
-  {
-    name: 'Spotify',
-    baseOption: selectBaseOption,
-    direct: true,
-    providers: {
-      spotify: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/spotify.mrs`,
-        path: './ruleset/spotify.mrs',
-        'path-in-bundle': 'geo/geosite/spotify.mrs',
-      },
-      spotify_ip: {
-        ...ipCidrRuleProviderBase,
-        url: `${ruleSetBaseUrl}geoip/spotify.mrs`,
-        path: './ruleset/spotify_ip.mrs',
-        'path-in-bundle': 'geo/geoip/spotify.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Spotify.svg`,
-    rules: ['RULE-SET,spotify,Spotify'],
-    ipRules: ['RULE-SET,spotify_ip,Spotify'],
-  },
-  {
-    name: 'Crypto',
-    baseOption: selectBaseOption,
-    defaultSelected: '日本',
-    providers: {
-      cryptocurrency: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-cryptocurrency.mrs`,
-        path: './ruleset/cryptocurrency.mrs',
-        'path-in-bundle': 'geo/geosite/category-cryptocurrency.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Bitcoin.svg`,
-    rules: ['RULE-SET,cryptocurrency,Crypto'],
-  },
-  {
-    name: 'PayPal',
-    baseOption: selectBaseOption,
-    defaultSelected: '美国',
-    providers: {
-      paypal: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/paypal.mrs`,
-        path: './ruleset/paypal.mrs',
-        'path-in-bundle': 'geo/geosite/paypal.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}PayPal.svg`,
-    rules: ['RULE-SET,paypal,PayPal'],
-  },
-  {
-    name: 'Patreon',
-    baseOption: selectBaseOption,
-    defaultSelected: '香港',
-    providers: {
-      patreon: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/patreon.mrs`,
-        path: './ruleset/patreon.mrs',
-        'path-in-bundle': 'geo/geosite/patreon.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}Patreon.svg`,
-    rules: ['RULE-SET,patreon,Patreon'],
-  },
-  {
-    name: 'EHentai',
-    baseOption: selectBaseOption,
+  }),
+  createFunctionalGroupConfig('PayPal', { ruleSetName: 'paypal', icon: 'PayPal', defaultSelected: '美国' }),
+  createFunctionalGroupConfig('EHentai', {
+    ruleSetName: 'ehentai',
+    icon: 'EHentai',
     direct: true,
     defaultSelected: '美国',
-    providers: {
-      ehentai: {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/ehentai.mrs`,
-        path: './ruleset/ehentai.mrs',
-        'path-in-bundle': 'geo/geosite/ehentai.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}EHentai.svg`,
-    rules: ['RULE-SET,ehentai,EHentai'],
-  },
-  {
-    name: 'AdBlock',
-    baseOption: selectBaseOption,
+  }),
+  createFunctionalGroupConfig('Patreon', { ruleSetName: 'patreon', icon: 'Patreon', defaultSelected: '香港' }),
+  createFunctionalGroupConfig('AdBlock', {
+    ruleSetName: 'category-ads',
+    icon: 'AdBlock',
     reject: true,
     priority: true,
-    providers: {
-      'category-ads': {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ads.mrs`,
-        path: './ruleset/category-ads.mrs',
-        'path-in-bundle': 'geo/geosite/category-ads.mrs',
-      },
-    },
-    icon: `${iconBaseUrl}AdBlock.svg`,
-    rules: ['RULE-SET,category-ads,AdBlock'],
-  },
+  }),
 ];
 
 // 定义 Bettbox 图形化界面策略组配置（基础策略组 + 分流策略组 + 节点策略组）
-const serviceConfigs = [...baseGroups, ...functionalGroupConfigs, ...nodeGroupConfigs];
+const serviceConfigs = [...baseGroupConfigs, ...functionalGroupConfigs, ...nodeGroupConfigs];
 
 /**
  * 适配 Bettbox 策略组开关
@@ -805,12 +560,14 @@ Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.nam
 /**
  * 零宽/不可见字符：部分机场会在节点名中逐字符插入这类字符（如 H\u200BK），会打断地区、倍率等正则匹配。
  *
- * 刻意排除两类「有语义」的字符，避免误伤：
+ * 使用 Unicode 属性匹配全部 Default_Ignorable_Code_Point，并刻意排除三类「有语义」的字符，避免误伤：
  * - U+200C / U+200D（ZWNJ / ZWJ）：参与连字与 emoji 组合，删掉会改变字形；
- * - U+FE00–U+FE0F 及 U+E0100–U+E01EF（变体选择符）：控制 emoji 呈现方式。
- * 其余零宽/不可见字符不含任何语义，只用于干扰匹配，匹配与输出节点名时均会剥离。
+ * - U+FE00–U+FE0F 及 U+E0100–U+E01EF（变体选择符）：控制 emoji 呈现方式；
+ * - U+E0020–U+E007F（标签字符）：用于英格兰等地区旗帜的 emoji 标签序列。
+ * 其余不可见字符不含任何语义，只用于干扰匹配，匹配与输出节点名时均会剥离。
  */
-const invisibleCharsRegex = /[\u00AD\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u115F\u1160\u3164\uFFA0]/g;
+const invisibleCharsRegex =
+  /[\p{Default_Ignorable_Code_Point}--[\u200C\u200D\uFE00-\uFE0F\u{E0020}-\u{E007F}\u{E0100}-\u{E01EF}]]/gv;
 
 /**
  * 剥离节点名中的零宽/不可见字符：用于正则匹配，也用于输出前标准化节点名
@@ -836,7 +593,7 @@ function getMatchedNodeGroups(proxyName) {
     return nodeGroupMatchCache.get(proxyName);
   }
 
-  const matchedNodeGroups = nodeGroupConfigs.filter((nodeGroup) => nodeGroup.regex.test(proxyName));
+  const matchedNodeGroups = nodeGroupConfigs.filter((group) => group.regex.test(proxyName));
   nodeGroupMatchCache.set(proxyName, matchedNodeGroups);
 
   return matchedNodeGroups;
@@ -862,7 +619,7 @@ function normalizeProxyName(proxy) {
 
   const matchedNodeGroups = getMatchedNodeGroups(strippedName);
 
-  const regionFlag = flag || matchedNodeGroups.find((nodeGroup) => nodeGroup.flag)?.flag;
+  const regionFlag = flag || matchedNodeGroups.find((group) => group.flag)?.flag;
 
   const normalizedName = regionFlag
     ? nameWithoutFlag
@@ -919,7 +676,29 @@ function getIpVersionPreference() {
 }
 
 /**
- * 过滤并标准化节点：剔除缺少有效 name 及 direct/reject/rematch/dns 类型节点，按配置过滤低/高倍率节点与非地区信息节点，去重、修复 dialer-proxy 引用，空列表时抛错
+ * 生成节点内容指纹：忽略顶层 name，递归按键名排序后序列化，用于识别内容相同但名称不同的节点
+ *
+ * @param {object} proxy 代理节点配置对象
+ */
+function getProxyFingerprint(proxy) {
+  const canonicalize = (value) => {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value && typeof value === 'object') {
+      const result = {};
+      for (const key of Object.keys(value).sort()) {
+        if (value[key] !== undefined) result[key] = canonicalize(value[key]);
+      }
+      return result;
+    }
+    return value;
+  };
+  const content = { ...proxy };
+  delete content.name;
+  return JSON.stringify(canonicalize(content));
+}
+
+/**
+ * 过滤并标准化节点：剔除缺少有效 name 及 direct/reject/rematch/dns 类型节点，按配置过滤低/高倍率节点与非地区信息节点，按名称或内容指纹去重、修复 dialer-proxy 引用，空列表时抛错
  *
  * @param {object} config 机场订阅原始配置（读取 proxies 列表）
  */
@@ -930,7 +709,7 @@ function filterAndNormalizeProxies(config) {
   const filterHighRateProxiesEnabled = ruleOptionsEnable.过滤高倍率节点;
   const filterNonRegionProxiesEnabled = ruleOptionsEnable.过滤非地区节点;
 
-  const originalProxies = config.proxies || [];
+  const originalProxies = Array.isArray(config.proxies) ? config.proxies : [];
 
   const normalizedCandidates = [];
 
@@ -946,35 +725,51 @@ function filterAndNormalizeProxies(config) {
   const filteredCandidates = normalizedCandidates.filter(({ proxy }) => {
     const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
     const isRateFiltered =
-      (filterLowRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === lowRateGroupName)) ||
-      (filterHighRateProxiesEnabled && matchedNodeGroups.some((nodeGroup) => nodeGroup.name === highRateGroupName));
+      (filterLowRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === lowRateGroupName)) ||
+      (filterHighRateProxiesEnabled && matchedNodeGroups.some((group) => group.name === highRateGroupName));
 
     if (isRateFiltered) return false;
 
     if (!filterNonRegionProxiesEnabled) return true;
 
-    const isRegionProxy = matchedNodeGroups.some((nodeGroup) => nodeGroup.type === 'region');
+    const isRegionProxy = matchedNodeGroups.some((group) => group.type === 'region');
 
-    return isRegionProxy || !excludeFilter.test(proxy.name);
+    return isRegionProxy || !excludeRegex.test(proxy.name);
   });
 
   const renameMap = new Map();
   const normalizedProxies = [];
-  const uniqueNames = new Set();
+  const uniqueProxyNames = new Set();
+  const proxyFingerprintNameMap = new Map();
+  const contentDuplicateAliases = [];
 
   for (const { rawName, proxy: normalized } of filteredCandidates) {
     if (normalized.name !== rawName) {
       renameMap.set(rawName, normalized.name);
     }
-    if (!uniqueNames.has(normalized.name)) {
-      uniqueNames.add(normalized.name);
-      normalizedProxies.push(normalized);
+    if (uniqueProxyNames.has(normalized.name)) continue;
+
+    const fingerprint = getProxyFingerprint(normalized);
+    const keptName = proxyFingerprintNameMap.get(fingerprint);
+    if (keptName !== undefined) {
+      contentDuplicateAliases.push({ rawName, normalizedName: normalized.name, keptName });
+      continue;
+    }
+
+    uniqueProxyNames.add(normalized.name);
+    proxyFingerprintNameMap.set(fingerprint, normalized.name);
+    normalizedProxies.push(normalized);
+  }
+
+  for (const { rawName, normalizedName, keptName } of contentDuplicateAliases) {
+    if (uniqueProxyNames.has(normalizedName)) continue;
+    renameMap.set(normalizedName, keptName);
+    if (rawName !== normalizedName && !uniqueProxyNames.has(rawName)) {
+      renameMap.set(rawName, keptName);
     }
   }
 
-  const normalizedProxyNames = new Set(normalizedProxies.map((p) => p.name));
-
-  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, normalizedProxyNames));
+  const filteredProxies = normalizedProxies.map((proxy) => fixDialerProxy(proxy, renameMap, uniqueProxyNames));
 
   if (!filteredProxies.length) {
     throw new Error('配置文件中未找到任何代理节点，请使用机场提供的配置文件进行覆写');
@@ -993,39 +788,59 @@ function filterAndNormalizeProxies(config) {
 // ---构建节点策略组（地区/倍率/家宽/其他）---
 
 /**
+ * 获取节点组名称后缀：开启“合并订阅时区分节点组”且处于合并订阅时，
+ * 返回“-配置名称”（去除配置名称首尾空白）；否则返回空串
+ * BettboxContext 为 Bettbox 提供的全局上下文，包含当前是否为合并订阅（isAggregation）及合并成员列表（members）
+ *
+ * @param {string} [profileName] 客户端传入的配置名称
+ */
+function getNodeGroupNameSuffix(profileName) {
+  if (!ruleOptionsEnable.合并订阅时区分节点组 || typeof profileName !== 'string') return '';
+
+  if (typeof BettboxContext !== 'undefined' && BettboxContext && !BettboxContext.isAggregation) return '';
+
+  const trimmedProfileName = profileName.trim();
+  if (!trimmedProfileName) return '';
+
+  return `-${trimmedProfileName}`;
+}
+
+/**
  * 构建单个节点策略组（地区/倍率/家宽/其他），可附带“名称-自动选择”组
  *
  * @param {string} name 策略组名称
  * @param {string} icon 策略组图标 URL
- * @param {string[]} proxies 组内代理节点名称列表
+ * @param {string[]} proxyNames 组内代理节点名称列表
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function createNodeGroup(name, icon, proxies) {
+function createNodeGroup(name, icon, proxyNames, nodeGroupNameSuffix) {
+  const groupName = `${name}${nodeGroupNameSuffix}`;
   const generateAutoSelectEnabled = ruleOptionsEnable.生成节点自动选择组;
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏节点手动选择组;
 
   if (generateAutoSelectEnabled) {
-    const urlTestName = `${name}-自动选择`;
+    const urlTestName = `${groupName}-自动选择`;
     return [
       {
         ...selectBaseOption,
-        name,
+        name: groupName,
         icon,
-        proxies: [urlTestName, ...proxies],
+        proxies: [urlTestName, ...proxyNames],
         hidden: hideManualSelectGroupEnabled,
       },
       {
         ...urlTestBaseOption,
         name: urlTestName,
-        proxies,
+        proxies: proxyNames,
       },
     ];
   }
   return [
     {
       ...selectBaseOption,
-      name,
+      name: groupName,
       icon,
-      proxies,
+      proxies: proxyNames,
       hidden: hideManualSelectGroupEnabled,
     },
   ];
@@ -1036,21 +851,20 @@ function createNodeGroup(name, icon, proxies) {
  *
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  * @param {object[]} customProxies 标准化后的自定义节点列表
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function buildNodeGroups(filteredProxies, customProxies) {
-  const isNodeGroupEnabled = (nodeGroup) => Boolean(ruleOptionsEnable[nodeGroup.name]);
+function buildNodeGroups(filteredProxies, customProxies, nodeGroupNameSuffix) {
+  const isNodeGroupEnabled = (group) => Boolean(ruleOptionsEnable[group.name]);
 
   const proxyNamesByNodeGroup = Object.fromEntries(nodeGroupConfigs.map(({ name }) => [name, []]));
   const otherProxyNames = [];
 
   for (const proxy of [...filteredProxies, ...customProxies]) {
     const matchedNodeGroups = getMatchedNodeGroups(proxy.name);
-    const isRegionProxy = matchedNodeGroups.some(
-      (nodeGroup) => nodeGroup.type === 'region' && isNodeGroupEnabled(nodeGroup),
-    );
+    const isRegionProxy = matchedNodeGroups.some((group) => group.type === 'region' && isNodeGroupEnabled(group));
 
-    for (const nodeGroup of matchedNodeGroups) {
-      proxyNamesByNodeGroup[nodeGroup.name].push(proxy.name);
+    for (const group of matchedNodeGroups) {
+      proxyNamesByNodeGroup[group.name].push(proxy.name);
     }
 
     if (!isRegionProxy) {
@@ -1059,11 +873,15 @@ function buildNodeGroups(filteredProxies, customProxies) {
   }
 
   const generatedNodeGroups = nodeGroupConfigs
-    .filter((nodeGroup) => proxyNamesByNodeGroup[nodeGroup.name].length > 0 && isNodeGroupEnabled(nodeGroup))
-    .flatMap((nodeGroup) => createNodeGroup(nodeGroup.name, nodeGroup.icon, proxyNamesByNodeGroup[nodeGroup.name]));
+    .filter((group) => proxyNamesByNodeGroup[group.name].length > 0 && isNodeGroupEnabled(group))
+    .flatMap((group) =>
+      createNodeGroup(group.name, group.icon, proxyNamesByNodeGroup[group.name], nodeGroupNameSuffix),
+    );
 
   if (otherProxyNames.length > 0) {
-    generatedNodeGroups.push(...createNodeGroup('其他节点', `${iconBaseUrl}WorldMap.svg`, otherProxyNames));
+    generatedNodeGroups.push(
+      ...createNodeGroup('其他节点', `${iconBaseUrl}WorldMap.svg`, otherProxyNames, nodeGroupNameSuffix),
+    );
   }
 
   return generatedNodeGroups;
@@ -1090,7 +908,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     return { customProxies: [], customProxyNames: [], customNodeGroup: null };
   }
 
-  const usedNames = new Set(filteredProxies.map((p) => p.name));
+  const usedNames = new Set(filteredProxies.map((proxy) => proxy.name));
   const customPrefix = '自建-';
   const customProxies = [];
 
@@ -1119,7 +937,7 @@ function buildCustomGroup(filteredProxies, customProxyList = customProxyConfigs)
     customProxies.push(customProxy);
   }
 
-  const customProxyNames = customProxies.map((p) => p.name);
+  const customProxyNames = customProxies.map((proxy) => proxy.name);
 
   const customNodeGroup = {
     ...selectBaseOption,
@@ -1164,7 +982,7 @@ function buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chain
   const directGroup = {
     ...selectBaseOption,
     name: '直连',
-    proxies: directProxies.map((p) => p.name),
+    proxies: directProxyConfigs.map((proxy) => proxy.name),
     icon: `${iconBaseUrl}China.svg`,
     hidden: true,
   };
@@ -1201,7 +1019,7 @@ function buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chain
  * @param {string[]} allProxyNames 全部订阅节点与自定义节点名称列表
  */
 function buildBaseGroups(allProxyNames) {
-  return baseGroups
+  return baseGroupConfigs
     .filter((group) => ruleOptionsEnable[group.name])
     .map((group) => ({
       ...group.baseOption,
@@ -1217,13 +1035,14 @@ function buildBaseGroups(allProxyNames) {
  * @param {object[]} filteredProxies 过滤并标准化后的订阅节点列表
  * @param {object[]} generatedNodeGroups 已生成的地区/倍率/家宽等节点策略组列表
  * @param {object} customInfo 自定义节点汇总信息（customProxyNames、customNodeGroup）
+ * @param {string} nodeGroupNameSuffix 节点组名称后缀（空串表示不追加）
  */
-function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo) {
+function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo, nodeGroupNameSuffix) {
   const minimalModeEnabled = ruleOptionsEnable.极简国内外分流模式;
   const chainEnabled = ruleOptionsEnable.链式代理;
 
   const { customProxyNames = [], customNodeGroup = null } = customInfo || {};
-  const filteredProxyNames = filteredProxies.map((p) => p.name);
+  const filteredProxyNames = filteredProxies.map((proxy) => proxy.name);
   const allProxyNames = [...filteredProxyNames, ...customProxyNames];
   const customNodeGroupNames = customNodeGroup ? [customNodeGroup.name] : [];
 
@@ -1241,10 +1060,16 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     return buildMinimalFunctionalGroups(allProxyNames, customNodeGroupNames, chainGroup);
   }
 
-  const selectNodeGroupNames = generatedNodeGroups.filter((g) => g.type === 'select').map((g) => g.name);
-  const baseGroupNames = baseGroups.filter((g) => ruleOptionsEnable[g.name]).map((g) => g.name);
+  const nodeGroupNameMap = new Map(
+    [...nodeGroupConfigs.map((group) => group.name), '其他节点'].map((name) => [name, `${name}${nodeGroupNameSuffix}`]),
+  );
+
+  const selectNodeGroupNames = generatedNodeGroups
+    .filter((group) => group.type === 'select')
+    .map((group) => group.name);
+  const baseGroupNames = baseGroupConfigs.filter((group) => ruleOptionsEnable[group.name]).map((group) => group.name);
   const hideManualSelectGroupEnabled = ruleOptionsEnable.隐藏节点手动选择组;
-  const addAllNodesToServiceGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
+  const addAllNodesToFunctionalGroupsEnabled = ruleOptionsEnable.分流组添加所有节点;
 
   const functionalGroups = [];
   const functionalRules = [];
@@ -1263,40 +1088,42 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
 
   functionalGroups.push(...buildBaseGroups(allProxyNames));
 
-  for (const svc of functionalGroupConfigs) {
-    if (!ruleOptionsEnable[svc.name]) continue;
+  for (const group of functionalGroupConfigs) {
+    if (!ruleOptionsEnable[group.name]) continue;
 
-    (svc.priority ? priorityRules : functionalRules).push(...(svc.rules || []));
-    functionalIpRules.push(...(svc.ipRules || []));
-    Object.assign(finalRuleProviders, svc.providers || {});
+    (group.priority ? priorityRules : functionalRules).push(...(group.rules || []));
+    functionalIpRules.push(...(group.ipRules || []));
+    Object.assign(finalRuleProviders, group.providers || {});
 
-    if (!svc.reject && !svc.direct && svc.providers) {
+    if (!group.reject && !group.direct && group.providers) {
       // 已启用分流组的域名规则集写入 nameserver-policy，DNS 后缀指向该分流组
-      const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${svc.name}`);
-      for (const [providerName, provider] of Object.entries(svc.providers)) {
+      const groupDns = foreignDnsWithoutSuffix.map((dns) => `${dns}#${group.name}`);
+      for (const [providerName, provider] of Object.entries(group.providers)) {
         if (provider.behavior === 'domain') ruleSetDnsPolicy[`rule-set:${providerName}`] = groupDns;
       }
     }
 
-    const functionalGroupProxies = svc.reject
+    const functionalGroupProxyNames = group.reject
       ? ['REJECT', 'REJECT-DROP', 'PASS']
       : [
           '默认代理',
           ...customNodeGroupNames,
           ...baseGroupNames,
           ...selectNodeGroupNames,
-          ...(addAllNodesToServiceGroupsEnabled ? allProxyNames : []),
-          ...(svc.direct ? ['直连'] : []),
+          ...(addAllNodesToFunctionalGroupsEnabled ? allProxyNames : []),
+          ...(group.direct ? ['直连'] : []),
         ];
 
-    const selected = functionalGroupProxies.includes(svc.defaultSelected) ? svc.defaultSelected : undefined;
+    const defaultSelected = (Array.isArray(group.defaultSelected) ? group.defaultSelected : [group.defaultSelected])
+      .map((name) => nodeGroupNameMap.get(name) ?? name)
+      .find((name) => functionalGroupProxyNames.includes(name));
 
     functionalGroups.push({
-      ...svc.baseOption,
-      name: svc.name,
-      ...(svc.icon && { icon: svc.icon }),
-      proxies: functionalGroupProxies,
-      ...(selected !== undefined && { 'default-selected': selected }),
+      ...group.baseOption,
+      name: group.name,
+      ...(group.icon && { icon: group.icon }),
+      proxies: functionalGroupProxyNames,
+      ...(defaultSelected !== undefined && { 'default-selected': defaultSelected }),
     });
   }
 
@@ -1310,7 +1137,7 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
   const directGroup = {
     ...selectBaseOption,
     name: '直连',
-    proxies: [...directProxies.map((p) => p.name)],
+    proxies: [...directProxyConfigs.map((proxy) => proxy.name)],
     icon: `${iconBaseUrl}China.svg`,
     hidden: hideManualSelectGroupEnabled,
   };
@@ -1319,11 +1146,11 @@ function buildFunctionalGroups(filteredProxies, generatedNodeGroups, customInfo)
     ...selectBaseOption,
     name: 'GLOBAL',
     proxies: [
-      ...functionalGroups.map((g) => g.name),
+      ...functionalGroups.map((group) => group.name),
       ...customNodeGroupNames,
       ...(chainGroup ? [chainGroup.name] : []),
       directGroup.name,
-      ...generatedNodeGroups.map((g) => g.name),
+      ...generatedNodeGroups.map((group) => group.name),
     ],
     icon: `${iconBaseUrl}Global.svg`,
   };
@@ -1720,10 +1547,11 @@ function matchDomainPattern(pattern, domains) {
   if (!pattern.includes('*') && !pattern.startsWith('+.') && !pattern.startsWith('.')) {
     return typeof domains === 'string'
       ? domains.toLowerCase() === pattern
-      : [...domains].some((d) => d.toLowerCase() === pattern);
+      : [...domains].some((domain) => domain.toLowerCase() === pattern);
   }
 
-  const domainList = typeof domains === 'string' ? [domains.toLowerCase()] : [...domains].map((d) => d.toLowerCase());
+  const domainList =
+    typeof domains === 'string' ? [domains.toLowerCase()] : [...domains].map((domain) => domain.toLowerCase());
 
   // +.example.com
   if (pattern.startsWith('+.')) {
@@ -1874,7 +1702,7 @@ function applyHostsToProxies(proxies, hosts) {
   if (hostEntries.length === 0) return proxies;
 
   const targetOf = (value) => {
-    if (Array.isArray(value)) value = value.find((v) => typeof v === 'string' && v.length > 0);
+    if (Array.isArray(value)) value = value.find((item) => typeof item === 'string' && item.length > 0);
     return typeof value === 'string' && value.length > 0 ? value : null;
   };
 
@@ -1916,14 +1744,14 @@ function applyHostsToProxies(proxies, hosts) {
  * @param {string} dns 带 #策略组 后缀的 DNS 地址
  */
 function stripDnsSuffix(dns) {
-  const str = String(dns);
-  const hashIndex = str.indexOf('#');
-  if (hashIndex === -1) return str;
+  const value = String(dns);
+  const hashIndex = value.indexOf('#');
+  if (hashIndex === -1) return value;
 
-  const prefix = str.slice(0, hashIndex).trim();
+  const prefix = value.slice(0, hashIndex).trim();
   if (prefix.length === 0) return '';
 
-  const suffix = str
+  const suffix = value
     .slice(hashIndex + 1)
     .toLowerCase()
     .trim();
@@ -2403,10 +2231,10 @@ function buildDnsAndHostsConfig(config, filteredProxies, ruleSetDnsPolicy) {
   }
 
   const matchedPolicyDomains = Object.keys(nodeDomainPolicies);
-  const allProxyDomainsCovered =
+  const isAllProxyDomainsCovered =
     proxyDomains.size === matchedPolicyDomains.length &&
     matchedPolicyDomains.every((domain) => proxyDomains.has(domain.toLowerCase()));
-  const proxyServerPolicy = allProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
+  const proxyServerPolicy = isAllProxyDomainsCovered ? simplifyDomainPolicy(nodeDomainPolicies) : nodeDomainPolicies;
 
   const originalFakeIpFilter = toNonEmptyList(originalDnsConfig['fake-ip-filter']);
   const proxyFakeIpFilter = originalFakeIpFilter.filter((pattern) => matchProxyDomain(pattern));
@@ -2484,17 +2312,20 @@ function validateUniqueNames(proxies, proxyGroups) {
  * 主入口：覆写机场订阅配置，生成完整 mihomo 配置
  *
  * @param {object} config 机场订阅原始配置
+ * @param {string} [profileName] 客户端传入的配置名称（Bettbox 等客户端；未传入时不影响节点组名称）
  */
-function main(config) {
+function main(config, profileName) {
   const newConfig = {};
 
   const filteredProxies = filterAndNormalizeProxies(config);
 
   const { customProxies, customProxyNames, customNodeGroup } = buildCustomGroup(filteredProxies);
 
+  const nodeGroupNameSuffix = getNodeGroupNameSuffix(profileName);
+
   const generatedNodeGroups = ruleOptionsEnable.极简国内外分流模式
     ? []
-    : buildNodeGroups(filteredProxies, customProxies);
+    : buildNodeGroups(filteredProxies, customProxies, nodeGroupNameSuffix);
 
   const {
     globalGroup,
@@ -2506,7 +2337,12 @@ function main(config) {
     ruleSetDnsPolicy,
     chainGroup,
     directGroup,
-  } = buildFunctionalGroups(filteredProxies, generatedNodeGroups, { customProxyNames, customNodeGroup });
+  } = buildFunctionalGroups(
+    filteredProxies,
+    generatedNodeGroups,
+    { customProxyNames, customNodeGroup },
+    nodeGroupNameSuffix,
+  );
 
   const { dns, hosts, proxies: mappedProxies } = buildDnsAndHostsConfig(config, filteredProxies, ruleSetDnsPolicy);
 
@@ -2566,7 +2402,7 @@ function main(config) {
     'dns-hijack': ['any:53', 'tcp://any:53'],
   };
 
-  const proxies = [...mappedProxies, ...customProxies, ...directProxies];
+  const proxies = [...mappedProxies, ...customProxies, ...directProxyConfigs];
   const proxyGroups = [
     globalGroup,
     ...functionalGroups,

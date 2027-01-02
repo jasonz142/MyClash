@@ -26,10 +26,12 @@ const EXPORT_SUFFIX = `
   getMatchedNodeGroups,
   toMatchableName,
   normalizeProxyName,
+  getProxyFingerprint,
+  createFunctionalGroupConfig,
   fixDialerProxy,
   buildCustomGroup,
   ruleOptionsEnable,
-  baseGroups,
+  baseGroupConfigs,
   functionalGroupConfigs,
   nodeGroupConfigs,
   // concord 版不再定义 serviceConfigs（仅 mihomo 版用于 Bettbox 图形化界面聚合）

@@ -1,6 +1,7 @@
-import re
 import subprocess
 import sys
+import textwrap
+import time
 import urllib.request
 from pathlib import Path
 
@@ -9,10 +10,13 @@ UPSTREAM_ROOT = 'https://raw.githubusercontent.com/AIsouler/MyClash/main/'
 UPSTREAM_BASE = UPSTREAM_ROOT + 'Script/'
 SHA_FILE = Path('upstream.sha')
 
-# 全部上游脚本：concord 两个套用定制补丁，mihomo 两个保持上游原样
+FULL_SCRIPT = 'Script/concordScript.js'
+LITE_SCRIPT = 'Script/concordScriptLite.js'
+
+# 全部上游脚本：mihomo 两个保持上游原样，concord 两个追加本地输出后处理包装
 TARGETS = [
-    ('concordScript.js', 'Script/concordScript.js'),
-    ('concordScriptLite.js', 'Script/concordScriptLite.js'),
+    ('concordScript.js', FULL_SCRIPT),
+    ('concordScriptLite.js', LITE_SCRIPT),
     ('mihomoScript.js', 'Script/mihomoScript.js'),
     ('mihomoScriptLite.js', 'Script/mihomoScriptLite.js'),
 ]
@@ -33,129 +37,153 @@ TEST_FILES = [
     'Test/suites/unit.js',
 ]
 
-OLD_PROVIDER = """      'category-ads': {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ads.mrs`,
-        path: './ruleset/category-ads.mrs',
-      },"""
+WRAPPER_HEADER = """\
+// --- MyClash 本地定制扩展（由 scripts/sync.py 追加，请勿手改）---
+// 只对 main() 返回的最终 Clash 配置做后处理，不依赖上游内部实现结构；
+// 上游重构源码时，只要输出的配置字段保持兼容，本扩展即可继续工作。
+const __myClashOriginalMain = main;
 
-NEW_PROVIDER = """      'category-ads': {
-        ...domainRuleProviderBase,
-        url: `${ruleSetBaseUrl}geosite/category-ads.mrs`,
-        path: './ruleset/category-ads.mrs',
-      },
-      adblockmihomo: {
-        ...domainRuleProviderBase,
-        interval: 28800,
-        url: 'https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockmihomo.mrs',
-        path: './ruleset/adblockmihomo.mrs',
-      },"""
+main = function (config) {
+  const out = __myClashOriginalMain(config);
+  __myClashApplyAdBlock(out);
+__EHENTAI_CALL__  return out;
+};
+"""
 
-OLD_RULES = """    rules: ['RULE-SET,category-ads,AdBlock'],"""
+ADBLOCK_FN = """\
+function __myClashApplyAdBlock(out) {
+  if (!out || typeof out !== 'object') return;
+  const providers = out['rule-providers'];
+  const rules = out.rules;
+  if (!providers || !Array.isArray(rules)) return;
+  // 仅当上游启用了 AdBlock 组（存在 category-ads 规则集）时追加定制内容
+  if (!Object.prototype.hasOwnProperty.call(providers, 'category-ads')) return;
 
-NEW_RULES = """    rules: [
-      'DOMAIN-SUFFIX,360buyimg.com,DIRECT',
-      'RULE-SET,category-ads,AdBlock',
-      'RULE-SET,adblockmihomo,AdBlock',
-    ],"""
+  providers.adblockmihomo = {
+    type: 'http',
+    format: 'mrs',
+    interval: 28800,
+    behavior: 'domain',
+    url: 'https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblockmihomo.mrs',
+    path: './ruleset/adblockmihomo.mrs',
+  };
 
-def patch_adblock(content):
-    if 'adblockmihomo' in content:
-        return content
-    if OLD_PROVIDER not in content or OLD_RULES not in content:
-        raise RuntimeError('上游结构变化，补丁边界匹配失败')
-    return content.replace(OLD_PROVIDER, NEW_PROVIDER).replace(OLD_RULES, NEW_RULES)
+  if (!rules.includes('RULE-SET,adblockmihomo,AdBlock')) {
+    const adsIndex = rules.findIndex(
+      (rule) => typeof rule === 'string' && rule.startsWith('RULE-SET,category-ads,AdBlock'),
+    );
+    if (adsIndex >= 0) rules.splice(adsIndex, 0, 'RULE-SET,adblockmihomo,AdBlock');
+    else rules.unshift('RULE-SET,adblockmihomo,AdBlock');
+  }
+  if (!rules.includes('DOMAIN-SUFFIX,360buyimg.com,DIRECT')) {
+    rules.unshift('DOMAIN-SUFFIX,360buyimg.com,DIRECT');
+  }
+}
+"""
 
-def extract_ehentai_group(full_content):
-    """从上游全量版提取 EHentai 分组代码块（含最新规则集地址/图标等配置）。"""
-    lines = full_content.splitlines()
-    name_idx = next(
-        (i for i, line in enumerate(lines) if re.match(r"^\s*name:\s*['\"]EHentai['\"],\s*$", line)),
-        None,
+EHENTAI_FN = """\
+function __myClashApplyEHentai(out) {
+  if (!out || typeof out !== 'object') return;
+  const groups = out['proxy-groups'];
+  const providers = out['rule-providers'];
+  const rules = out.rules;
+  if (!Array.isArray(groups) || !providers || !Array.isArray(rules)) return;
+  // 极简国内外分流模式下不注入 EHentai 分组（该模式仅保留基础策略组）
+  if (rules.includes('MATCH,默认代理')) return;
+
+  providers.ehentai = {
+    type: 'http',
+    format: 'mrs',
+    interval: 86400,
+    behavior: 'domain',
+    url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/ehentai.mrs',
+    path: './ruleset/ehentai.mrs',
+  };
+
+  if (!groups.some((group) => group && group.name === 'EHentai')) {
+    // 复用现有直连分流组（Steam）作为模板，继承公共字段与当前可用策略列表
+    const template =
+      groups.find((group) => group && group.name === 'Steam') ||
+      groups.find((group) => group && Array.isArray(group.proxies) && group.proxies.includes('直连'));
+    const proxies = template ? [...template.proxies] : ['默认代理', '直连'];
+    const icon =
+      template && typeof template.icon === 'string'
+        ? template.icon.replace(/[^/]+\\.svg$/, 'EHentai.svg')
+        : 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/EHentai.svg';
+    const group = {
+      ...(template || { type: 'select' }),
+      name: 'EHentai',
+      type: 'select',
+      icon,
+      proxies,
+    };
+    delete group['default-selected'];
+    if (proxies.includes('美国')) group['default-selected'] = '美国';
+
+    const adIndex = groups.findIndex((item) => item && item.name === 'AdBlock');
+    const fallbackIndex = groups.findIndex((item) => item && item.name === '漏网之鱼');
+    const insertIndex = adIndex >= 0 ? adIndex : fallbackIndex;
+    if (insertIndex >= 0) groups.splice(insertIndex, 0, group);
+    else groups.push(group);
+
+    const globalGroup = groups.find((item) => item && item.name === 'GLOBAL');
+    if (globalGroup && Array.isArray(globalGroup.proxies) && !globalGroup.proxies.includes('EHentai')) {
+      const adGroupIndex = globalGroup.proxies.indexOf('AdBlock');
+      if (adGroupIndex >= 0) globalGroup.proxies.splice(adGroupIndex, 0, 'EHentai');
+      else globalGroup.proxies.push('EHentai');
+    }
+  }
+
+  if (!rules.includes('RULE-SET,ehentai,EHentai')) {
+    let index = rules.indexOf('RULE-SET,geolocation-!cn,默认代理');
+    if (index < 0) {
+      index = rules.findIndex((rule) => typeof rule === 'string' && rule.startsWith('MATCH,'));
+    }
+    if (index >= 0) rules.splice(index, 0, 'RULE-SET,ehentai,EHentai');
+    else rules.push('RULE-SET,ehentai,EHentai');
+  }
+}
+"""
+
+
+def build_wrapper(include_ehentai):
+    header = WRAPPER_HEADER.replace(
+        '__EHENTAI_CALL__',
+        '  __myClashApplyEHentai(out);\n' if include_ehentai else '',
     )
-    if name_idx is None:
-        raise RuntimeError('上游全量版缺少 EHentai 分组，无法同步到精简版')
+    parts = [header, ADBLOCK_FN]
+    if include_ehentai:
+        parts.append(EHENTAI_FN)
+    return '\n'.join(textwrap.dedent(part).strip('\n') + '\n' for part in parts)
 
-    start = name_idx
-    while start >= 0 and not re.match(r'^[ \t]*\{[ \t]*$', lines[start]):
-        start -= 1
-    if start < 0:
-        raise RuntimeError('未能定位上游全量版 EHentai 分组起始位置')
 
-    indent = re.match(r'^([ \t]*)', lines[start]).group(1)
-    close_re = re.compile(r'^' + re.escape(indent) + r'\},?[ \t]*$')
-    end = name_idx + 1
-    while end < len(lines) and not close_re.match(lines[end]):
-        end += 1
-    if end >= len(lines):
-        raise RuntimeError('未能定位上游全量版 EHentai 分组结束位置')
+FULL_WRAPPER = build_wrapper(include_ehentai=False)
+LITE_WRAPPER = build_wrapper(include_ehentai=True)
 
-    block = lines[start : end + 1]
-    if not block[-1].rstrip().endswith(','):
-        block[-1] = block[-1].rstrip() + ','
-    return block, indent
 
-def patch_lite_ehentai(content, full_content=None):
-    # 上游精简版若已自带 EHentai 分组，则无需重复注入
-    if re.search(r"^\s*name:\s*['\"]EHentai['\"],", content, re.M):
+def fetch_text(url, attempts=3):
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read().decode('utf-8')
+        except Exception as exc:
+            last_error = exc
+            print(f'下载失败（第 {attempt}/{attempts} 次）: {url} -> {exc}')
+            if attempt < attempts:
+                time.sleep(2 * attempt)
+    raise RuntimeError(f'连续 {attempts} 次下载失败: {url}: {last_error}')
+
+
+def apply_customizations(content, target_path):
+    if target_path == FULL_SCRIPT:
+        wrapper = FULL_WRAPPER
+    elif target_path == LITE_SCRIPT:
+        wrapper = LITE_WRAPPER
+    else:
         return content
-    if full_content is None:
-        raise RuntimeError('缺少上游全量版内容，无法提取 EHentai 分组')
+    return content.rstrip() + '\n\n' + wrapper
 
-    group_lines, src_indent = extract_ehentai_group(full_content)
-    lines = content.splitlines()
-
-    # 1) 在 ruleOptionsEnable 中补 EHentai 开关
-    if not re.search(r'^\s*EHentai:\s*true,', content, re.M):
-        option_anchor = next(
-            (i for i, line in enumerate(lines) if re.match(r'^\s*Steam:\s*(?:true|false),', line)),
-            None,
-        )
-        insert_after = True
-        if option_anchor is None:
-            option_anchor = next(
-                (i for i, line in enumerate(lines) if re.match(r'^\s*AdBlock:\s*(?:true|false),', line)),
-                None,
-            )
-            insert_after = False
-        if option_anchor is None:
-            raise RuntimeError('精简版结构变化，未能定位 ruleOptionsEnable 开关插入位置')
-        indent = re.match(r'^([ \t]*)', lines[option_anchor]).group(1)
-        option_line = f'{indent}EHentai: true, // E-Hentai网站'
-        lines.insert(option_anchor + 1 if insert_after else option_anchor, option_line)
-
-    # 2) 在 AdBlock 分组前插入从全量版提取的 EHentai 分组
-    ad_name_idx = next(
-        (i for i, line in enumerate(lines) if re.match(r"^\s*name:\s*['\"]AdBlock['\"],", line)),
-        None,
-    )
-    if ad_name_idx is None:
-        raise RuntimeError('精简版结构变化，未能定位 AdBlock 分组位置')
-    start = ad_name_idx
-    while start >= 0 and not re.match(r'^[ \t]*\{[ \t]*$', lines[start]):
-        start -= 1
-    if start < 0:
-        raise RuntimeError('未能定位精简版 AdBlock 分组起始位置')
-    dst_indent = re.match(r'^([ \t]*)', lines[start]).group(1)
-    reindented = []
-    for line in group_lines:
-        if not line.strip():
-            reindented.append(line)
-        elif line.startswith(src_indent):
-            reindented.append(dst_indent + line[len(src_indent) :])
-        else:
-            reindented.append(dst_indent + line.lstrip())
-    lines[start:start] = reindented
-
-    return '\n'.join(lines) + ('\n' if content.endswith('\n') else '')
-
-def patch_content(content, target_path=None, full_content=None):
-    # 只对 concord 脚本打定制补丁，mihomo 脚本保持上游原样
-    if target_path and target_path.startswith('Script/concord'):
-        content = patch_adblock(content)
-        if target_path == 'Script/concordScriptLite.js':
-            content = patch_lite_ehentai(content, full_content)
-    return content
 
 def main():
     # 记录上游最新 SHA
@@ -169,21 +197,19 @@ def main():
     raw_cache = {}
     for upstream_name, target_path in TARGETS:
         print(f'同步 {upstream_name}...')
-        raw_cache[target_path] = urllib.request.urlopen(
-            UPSTREAM_BASE + upstream_name, timeout=30
-        ).read().decode('utf-8')
+        raw_cache[target_path] = fetch_text(UPSTREAM_BASE + upstream_name)
 
-    full_upstream = raw_cache['Script/concordScript.js']
-    for _, target_path in TARGETS:
-        content = patch_content(raw_cache[target_path], target_path, full_upstream)
+    for upstream_name, target_path in TARGETS:
+        content = apply_customizations(raw_cache[target_path], target_path)
         Path(target_path).write_text(content, encoding='utf-8')
         print(f'✅ {target_path} 完成')
 
     for rel_path in TEST_FILES:
         print(f'同步 {rel_path}...')
-        content = urllib.request.urlopen(UPSTREAM_ROOT + rel_path, timeout=30).read().decode('utf-8')
+        content = fetch_text(UPSTREAM_ROOT + rel_path)
         Path(rel_path).parent.mkdir(parents=True, exist_ok=True)
         Path(rel_path).write_text(content, encoding='utf-8')
+
 
 if __name__ == '__main__':
     try:

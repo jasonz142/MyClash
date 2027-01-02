@@ -54,14 +54,17 @@ pnpm install
 - `shouldFilterDns`：需过滤的 DNS 判定（`system`、常见公共 DNS、任意本地回环地址（端口 / `listen` 不匹配也过滤）、与 `listen` host/端口一致的本地监听地址；空值与私有 DNS 不过滤）
 - `simplifyDomainPolicy`：按标签树自底向上压缩节点域名策略——同后缀下 ≥2 个子域且 DNS 一致才合并为 `.` 规则（只覆盖子域，不吞掉后缀本身，apex 若为节点域名单独保留精确条目）；两段后缀的末段为 2 字母 ccTLD 时不合并（如不会压成 `.foo.io`、`.com.cn`），三级及以上后缀（如 `foo.com.cn`）正常合并；DNS 不一致时保留精确规则；输入中的 `+.` / `.` / `*` 规则原样保留且不被同名合并结果覆盖
 - `getMatchedNodeGroups`：香港 / 日本 / 美国 / 新加坡 / 台湾以及低/高倍率匹配；家宽关键词匹配（入参为已剥离零宽/不可见字符的名称，只做缓存查找与正则匹配）
-- `toMatchableName`：剥离节点名中的零宽/不可见字符（含双向控制符、隐形运算符、隔离符、谚文填充符、BOM），保留 ZWJ/ZWNJ 与变体选择符；供正则匹配与节点名标准化使用，纯函数不改动原节点名
+- `toMatchableName`：按 Unicode `Default_Ignorable_Code_Point` 属性剥离节点名中的不可见字符（含双向控制符、隐形运算符、隔离符、谚文填充符、组合字素连接符、BOM），保留 ZWJ/ZWNJ、变体选择符与 emoji 标签字符；供正则匹配与节点名标准化使用，纯函数不改动原节点名
 - `normalizeProxyName`：剥离零宽/不可见字符、自动补国旗、折叠空格、无变化保持原名、仅含不可见字符时保留原名兜底、仅含国旗时不产生尾随空格
-- `fixDialerProxy`：引用目标不存在、为空值或空白时移除引用、无引用字段时原样返回、目标 trim 后解析并写回、自引用/改名后指向自身时移除引用（引用改名/保留由集成测试覆盖）
-- `buildCustomGroup`：未配置自定义节点时不生成组、缺少有效 `name` 时抛出明确错误、未重名保持原名、前缀后仍重名继续加前缀、链式代理启用但未配置节点时抛错、未启用链式代理时移除自定义节点的 `dialer-proxy`
+- `getProxyFingerprint`：忽略顶层 `name`、递归按键名排序后生成节点内容指纹（对象键顺序不影响结果，字段值或数组顺序不同则指纹不同）
+- `createFunctionalGroupConfig`：只补全样板（`baseOption` / 图标 / 默认 `RULE-SET` 规则），未声明的开关不输出；`ruleSetName` 生成同名键与本地缓存名的域名规则集 provider（远端文件名可经 `remoteFile` 指定），`ipRuleSetName` 生成 `${ipRuleSetName}_ip` 键与本地缓存名的 IP 规则集 provider（远端 geoip 文件名可经 `ipRemoteFile` 指定，默认同 `ipRuleSetName`）；`rules` / `ipRules` 额外规则排在默认 `RULE-SET` 之前；`providers` 在默认之后并入（同键整对象替换、不继承默认字段）；未声明 `ruleSetName` 时仅输出显式传入的 providers / rules
+- `fixDialerProxy`：引用目标不存在、为空值或空白时移除引用、无引用字段时原样返回（改名同步 / 目标 trim / 自引用移除由集成测试覆盖）
+- `buildCustomGroup`：未配置自定义节点时不生成组、缺少有效 `name` 时抛出明确错误、未重名保持原名、前缀后仍重名继续加前缀、链式代理启用但未配置节点时抛错
 
 ### 集成测试（main 覆写）
 
 - 节点过滤（缺少或空白 name、direct/reject/rematch/dns/信息节点，Concord 版另过滤 tailscale）、标准化补国旗、dialer-proxy 修复（改名同步/存活保留/过滤移除/自引用移除/目标 trim）
+- 节点去重：标准化后重名节点保留首个；内容相同但名称不同的节点按内容指纹去重并保留首个，后续节点的 dialer-proxy 引用同步指向保留节点；仅字段值不同的节点不会被指纹误判为重复
 - 名称唯一性校验：节点与策略组（含自定义节点与 GLOBAL 等组名）、节点与内置目标（DIRECT 等）重名时抛出明确错误
 - 节点名含零宽字符（`invisibleCharsSubscription`）：匹配与输出前均剥离不可见字符，地区识别、信息节点过滤、倍率判断均不受影响，输出节点名不再含不可见字符（只额外补国旗），dialer-proxy 引用同步为剥离后的名字
 - GLOBAL 策略组聚合所有策略组
@@ -76,6 +79,10 @@ pnpm install
   - `dns_test.yaml` 七组场景（`dnsHostsTestSubscriptions`）：case1 无本地回环仅私有 DNS；case2 本地回环 + hosts 映射（含映射到 IP）；case3 本地回环 + hosts 映射 + 私有 DNS；case4 policy 本地回环 + 私有策略；case5 psn 与 policy 双本地回环 + 私有 DNS；case6 节点域名策略部分本地回环 + 私有 DNS；case7 仅 hosts 映射
   - 分流组 DNS 策略：已启用分流组的域名规则集按 `rule-set:<规则集名>` 写入 `nameserver-policy`，值为 `foreignDns` 将代理后缀替换为对应分流组名（如 `'rule-set:google'` 对应 `['1.1.1.1#Google', 'https://dns.google/dns-query#Google']`），位置在 `rule-set:cn` 之前；遵循分流组开关，关闭该组或开启极简国内外分流模式时不写入，IP 规则集、包含直连节点的分流组与拒绝类分流组（AdBlock）不写入
 - 配置选项开关（过滤高倍率 / 隐藏手动组 / 低倍率节点 / 高倍率节点 / 家宽节点 / 分流组添加所有节点 / QUIC 屏蔽 / 关闭分流组；自动选择组开关仅 mihomo 版；地区开关缺省视为关闭；低倍率节点与高倍率节点开关相互独立）
+- 合并订阅时区分配置节点组（仅 mihomo 版）：`main(config, profileName)` 第二参数传入可选配置名称，开启 `合并订阅时区分节点组`（默认关闭）后，生成的节点组名称及“其他节点”追加 `-配置名称`（使用完整配置名称并去除首尾空白；缺省/空白/非字符串时保持原名；新版 Bettbox 提供 `BettboxContext` 时仅在 `isAggregation=true` 的合并订阅中生效），自动选择组、`默认代理`/`漏网之鱼`/`GLOBAL` 引用与分流组 `default-selected` 同步使用新名称
+- 分流组默认选中：`defaultSelected` 支持字符串或数组，取消美国等地区时 AI 组按候选顺序回退（美国 → 台湾 → 新加坡 → 日本），候选地区全部关闭后不再写 `default-selected`
+- 分流组规则顺序：额外规则（`rules` / `ipRules`，如 AI 自定义域名规则、Emby 进程规则）排在默认规则集 `RULE-SET` 规则之前
+- 分流组自定义规则集：通过 `providers` 追加额外 provider、在 `rules` 手写对应 `RULE-SET` 规则，输出到 `rule-providers` 与 `rules` 并排在默认规则之前；额外 `behavior: domain` provider 自动写入该组的 `nameserver-policy`（`rule-set:<键名>`），默认 provider 不受影响
 - 地区智能选择组（Concord 版）：默认嵌套进地区手动选择组并作为首位，校验 `smart` 参数与 Smart 图标；`生成节点智能选择组=false` 不生成，隐藏地区组时一并 `hidden`；Concord 版不再生成任何自动选择策略组
 - 智能选择基础组（Concord 版）：正常模式下生成隐藏的“智能选择”（`smart`）基础组，包含全部节点并进入默认代理与分流组；`智能选择=false` 时不生成，极简模式同样受该开关控制
 - 极简国内外分流模式的智能选择组（Concord 版）：额外生成隐藏的“智能选择”（`smart`）组，包含全部节点，并嵌套进“默认代理”与 GLOBAL；关闭智能选择时不再生成
@@ -83,9 +90,9 @@ pnpm install
 - 自定义节点：未配置时不生成自定义节点组；配置后生成自定义节点组（链式代理启用时名“链式落地”，否则“自建节点”）、重名加“自建-”前缀、与策略组/内置目标同名时抛错、不参与 hosts 改写与 DNS 域名处理、默认代理/GLOBAL/手动选择包含自定义节点
 - 默认全局配置：`allow-lan=false` 关闭局域网共享
 - 链式代理：启用后自定义节点强制 `dialer-proxy` 指向“链式中转”组（覆盖已有值），该组仅含订阅节点且仅嵌套进 GLOBAL；未启用时自定义节点组名为“自建节点”、移除自定义节点自带的 `dialer-proxy`、不生成“链式中转”组
-- 异常场景（空节点、仅 direct/reject/rematch/dns 类型、全部可过滤节点、全部节点缺少 name → 抛错；缺少或空白 name 的节点会被直接过滤；Concord 版含仅 tailscale 类型）
+- 异常场景（空节点、仅 direct/reject/rematch/dns 类型、全部可过滤节点 → 抛错；缺少或空白 name 的节点会被直接过滤；Concord 版含仅 tailscale 类型）
 - 输出结构不变量：
-  - 静态配置契约：`functionalGroupConfigs` / 节点组名称唯一且均有对应的布尔开关；`baseGroups` 与 `functionalGroupConfigs` 为独立定义；mihomo 版 `serviceConfigs` 按「基础组 + 分流组 + 节点组」顺序聚合，`Compatible_With_Bettbox.policyGroupOptions` 与 `serviceConfigs` 名称及顺序一致；concord 版不定义 `serviceConfigs`
+  - 静态配置契约：`functionalGroupConfigs` / 节点组名称唯一且均有对应的布尔开关；`baseGroupConfigs` 与 `functionalGroupConfigs` 为独立定义；mihomo 版 `serviceConfigs` 按「基础组 + 分流组 + 节点组」顺序聚合，`Compatible_With_Bettbox.policyGroupOptions` 与 `serviceConfigs` 名称及顺序一致；concord 版不定义 `serviceConfigs`
   - 输出引用完整性（默认 / 极简国内外分流 / 分流组添加所有节点+隐藏手动选择组 / 链式代理四种场景）：策略组成员可解析为节点、策略组或内置目标，`default-selected` 属于自身成员；规则目标与 `RULE-SET` 引用的规则集存在；DNS `fake-ip-filter` / `nameserver-policy` 的 `rule-set:` 与 `#策略组` 引用有效；rule-provider 的 `url` / `path` / `behavior` 合规，mihomo 版 `path-in-bundle` 与 behavior 前缀一致，concord 版不带 `path-in-bundle`
 
 ## 文件结构
@@ -97,10 +104,10 @@ Test/
 ├── README.md
 ├── dns_test.yaml           # DNS 与 hosts 覆写测试场景（七组）
 ├── lib/
-│   ├── loader.js           # vm 沙箱加载脚本并暴露 main / 内部函数 / ruleOptionsEnable 及配置契约字段（baseGroups、functionalGroupConfigs、nodeGroupConfigs、mihomo 版 serviceConfigs 等）
+│   ├── loader.js           # vm 沙箱加载脚本并暴露 main / 内部函数 / ruleOptionsEnable 及配置契约字段（baseGroupConfigs、functionalGroupConfigs、nodeGroupConfigs、mihomo 版 serviceConfigs 等）
 │   ├── harness.js          # 轻量断言与 ✓/✗ 输出、汇总
 │   ├── options.js          # ruleOptionsEnable 临时覆写与恢复（单元/集成共用）
-│   ├── fixtures.js         # 模拟订阅配置（典型/精简/空/全部可过滤/hosts 映射/本地监听 policy/无后端映射/零宽字符/家宽/七组 DNS hosts 场景）
+│   ├── fixtures.js         # 模拟订阅配置（典型/精简/空/全部可过滤/hosts 映射/本地监听 policy/零宽字符/家宽/七组 DNS hosts 场景）
 │   ├── scripts.js          # 待测试脚本列表（单一来源，供 run-tests / quickjs-check 共用；suites 声明 node / quickjs 范围）
 │   └── quickjs-check.js    # QuickJS 兼容性验证逻辑（语法解析/顶层执行/main 调用）
 └── suites/
