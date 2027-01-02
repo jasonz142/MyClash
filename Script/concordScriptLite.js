@@ -2197,16 +2197,33 @@ function main(config) {
 }
 
 // --- MyClash 本地定制扩展（由 scripts/sync.py 追加，请勿手改）---
-// 只对 main() 返回的最终 Clash 配置做后处理，不依赖上游内部实现结构；
+// 通过上游自带开关及对 main() 返回的最终 Clash 配置做后处理，不依赖上游内部实现结构；
 // 上游重构源码时，只要输出的配置字段保持兼容，本扩展即可继续工作。
 const __myClashOriginalMain = main;
 
 main = function (config) {
-  const out = __myClashOriginalMain(config);
+  const __myClashSavedOptions = __myClashApplyOptions();
+  let out;
+  try {
+    out = __myClashOriginalMain(config);
+  } finally {
+    __myClashRestoreOptions(__myClashSavedOptions);
+  }
   __myClashApplyAdBlock(out);
   __myClashApplyEHentai(out);
   return out;
 };
+
+function __myClashApplyOptions() {
+  const saved = {};
+  if (typeof ruleOptionsEnable === 'undefined' || !ruleOptionsEnable) return saved;
+  return saved;
+}
+
+function __myClashRestoreOptions(saved) {
+  if (typeof ruleOptionsEnable === 'undefined' || !ruleOptionsEnable) return;
+  for (const key of Object.keys(saved)) ruleOptionsEnable[key] = saved[key];
+}
 
 function __myClashApplyAdBlock(out) {
   if (!out || typeof out !== 'object') return;

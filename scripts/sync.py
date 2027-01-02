@@ -39,15 +39,34 @@ TEST_FILES = [
 
 WRAPPER_HEADER = """\
 // --- MyClash 本地定制扩展（由 scripts/sync.py 追加，请勿手改）---
-// 只对 main() 返回的最终 Clash 配置做后处理，不依赖上游内部实现结构；
+// 通过上游自带开关及对 main() 返回的最终 Clash 配置做后处理，不依赖上游内部实现结构；
 // 上游重构源码时，只要输出的配置字段保持兼容，本扩展即可继续工作。
 const __myClashOriginalMain = main;
 
 main = function (config) {
-  const out = __myClashOriginalMain(config);
+  const __myClashSavedOptions = __myClashApplyOptions();
+  let out;
+  try {
+    out = __myClashOriginalMain(config);
+  } finally {
+    __myClashRestoreOptions(__myClashSavedOptions);
+  }
   __myClashApplyAdBlock(out);
 __EXTRA_CALLS__  return out;
 };
+"""
+
+OPTIONS_FN = """\
+function __myClashApplyOptions() {
+  const saved = {};
+  if (typeof ruleOptionsEnable === 'undefined' || !ruleOptionsEnable) return saved;
+__OVERRIDES__  return saved;
+}
+
+function __myClashRestoreOptions(saved) {
+  if (typeof ruleOptionsEnable === 'undefined' || !ruleOptionsEnable) return;
+  for (const key of Object.keys(saved)) ruleOptionsEnable[key] = saved[key];
+}
 """
 
 ADBLOCK_FN = """\
@@ -146,84 +165,31 @@ function __myClashApplyEHentai(out) {
 """
 
 
-TIKTOK_DISABLE_FN = """\
-function __myClashDisableTikTok(out) {
-  if (!out || typeof out !== 'object') return;
-  const groups = out['proxy-groups'];
-  const providers = out['rule-providers'];
-  const rules = out.rules;
-  if (!Array.isArray(groups)) return;
-
-  // 移除 TikTok 策略组
-  for (let i = groups.length - 1; i >= 0; i--) {
-    if (groups[i] && groups[i].name === 'TikTok') groups.splice(i, 1);
+TIKTOK_OPTION_OVERRIDE = """\
+  // 全量版关闭 TikTok 分组：只切换上游自带开关，由上游自身跳过生成
+  if (ruleOptionsEnable.TikTok !== false) {
+    saved.TikTok = ruleOptionsEnable.TikTok;
+    ruleOptionsEnable.TikTok = false;
   }
-  // 从 GLOBAL 等策略组的成员列表中移除 TikTok
-  for (const group of groups) {
-    if (group && Array.isArray(group.proxies)) {
-      group.proxies = group.proxies.filter((name) => name !== 'TikTok');
-    }
-  }
-  // 移除 TikTok 专属规则集
-  if (providers && typeof providers === 'object') {
-    for (const key of Object.keys(providers)) {
-      if (key === 'tiktok' || key === 'tiktok_ip') delete providers[key];
-    }
-  }
-  // 移除指向 TikTok 分组的规则
-  if (Array.isArray(rules)) {
-    for (let i = rules.length - 1; i >= 0; i--) {
-      const rule = rules[i];
-      if (typeof rule !== 'string') continue;
-      const body = rule.endsWith(',no-resolve') ? rule.slice(0, -',no-resolve'.length) : rule;
-      const target = body.slice(body.lastIndexOf(',') + 1).trim();
-      if (target === 'TikTok') rules.splice(i, 1);
-    }
-  }
-  // 清理 DNS 中引用 TikTok 分组的策略
-  const dns = out.dns;
-  if (dns && typeof dns === 'object') {
-    const policies = dns['nameserver-policy'];
-    if (policies && typeof policies === 'object') {
-      for (const key of Object.keys(policies)) {
-        if (key === 'rule-set:tiktok' || key === 'rule-set:tiktok_ip') {
-          delete policies[key];
-          continue;
-        }
-        const value = policies[key];
-        if (Array.isArray(value)) {
-          const filtered = value.filter((item) => typeof item !== 'string' || !item.endsWith('#TikTok'));
-          if (filtered.length !== value.length) {
-            if (filtered.length) policies[key] = filtered;
-            else delete policies[key];
-          }
-        }
-      }
-    }
-  }
-}
 """
 
 
-def build_wrapper(include_ehentai, disable_tiktok=False):
+def build_wrapper(include_ehentai, option_overrides=''):
     extra_calls = ''
     if include_ehentai:
         extra_calls += '  __myClashApplyEHentai(out);\n'
-    if disable_tiktok:
-        extra_calls += '  __myClashDisableTikTok(out);\n'
     header = WRAPPER_HEADER.replace('__EXTRA_CALLS__', extra_calls)
-    parts = [header, ADBLOCK_FN]
+    options_fn = OPTIONS_FN.replace('__OVERRIDES__', option_overrides)
+    parts = [header, options_fn, ADBLOCK_FN]
     if include_ehentai:
         parts.append(EHENTAI_FN)
-    if disable_tiktok:
-        parts.append(TIKTOK_DISABLE_FN)
     return '\n'.join(textwrap.dedent(part).strip('\n') + '\n' for part in parts)
 
 
-# 全量版：注入 EHentai 分组，并关闭 TikTok 分组
-FULL_WRAPPER = build_wrapper(include_ehentai=True, disable_tiktok=True)
-# 精简版：注入 EHentai 分组（上游精简版本身没有 TikTok 分组）
-LITE_WRAPPER = build_wrapper(include_ehentai=True, disable_tiktok=False)
+# 全量版：注入 EHentai 分组，并通过上游开关关闭 TikTok 分组
+FULL_WRAPPER = build_wrapper(include_ehentai=True, option_overrides=TIKTOK_OPTION_OVERRIDE)
+# 精简版：注入 EHentai 分组（上游精简版本身没有 TikTok 分组，无需开关覆盖）
+LITE_WRAPPER = build_wrapper(include_ehentai=True)
 
 # 上游测试默认断言全量版不生成 EHentai 组；本地定制默认注入该组，跳过这一条默认关闭断言
 TEST_PATCH_MARKER = '// MyClash 本地定制：全量版默认启用 EHentai'
