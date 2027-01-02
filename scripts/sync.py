@@ -46,7 +46,7 @@ const __myClashOriginalMain = main;
 main = function (config) {
   const out = __myClashOriginalMain(config);
   __myClashApplyAdBlock(out);
-__EHENTAI_CALL__  return out;
+__EXTRA_CALLS__  return out;
 };
 """
 
@@ -146,19 +146,104 @@ function __myClashApplyEHentai(out) {
 """
 
 
-def build_wrapper(include_ehentai):
-    header = WRAPPER_HEADER.replace(
-        '__EHENTAI_CALL__',
-        '  __myClashApplyEHentai(out);\n' if include_ehentai else '',
-    )
+TIKTOK_DISABLE_FN = """\
+function __myClashDisableTikTok(out) {
+  if (!out || typeof out !== 'object') return;
+  const groups = out['proxy-groups'];
+  const providers = out['rule-providers'];
+  const rules = out.rules;
+  if (!Array.isArray(groups)) return;
+
+  // 移除 TikTok 策略组
+  for (let i = groups.length - 1; i >= 0; i--) {
+    if (groups[i] && groups[i].name === 'TikTok') groups.splice(i, 1);
+  }
+  // 从 GLOBAL 等策略组的成员列表中移除 TikTok
+  for (const group of groups) {
+    if (group && Array.isArray(group.proxies)) {
+      group.proxies = group.proxies.filter((name) => name !== 'TikTok');
+    }
+  }
+  // 移除 TikTok 专属规则集
+  if (providers && typeof providers === 'object') {
+    for (const key of Object.keys(providers)) {
+      if (key === 'tiktok' || key === 'tiktok_ip') delete providers[key];
+    }
+  }
+  // 移除指向 TikTok 分组的规则
+  if (Array.isArray(rules)) {
+    for (let i = rules.length - 1; i >= 0; i--) {
+      const rule = rules[i];
+      if (typeof rule !== 'string') continue;
+      const body = rule.endsWith(',no-resolve') ? rule.slice(0, -',no-resolve'.length) : rule;
+      const target = body.slice(body.lastIndexOf(',') + 1).trim();
+      if (target === 'TikTok') rules.splice(i, 1);
+    }
+  }
+  // 清理 DNS 中引用 TikTok 分组的策略
+  const dns = out.dns;
+  if (dns && typeof dns === 'object') {
+    const policies = dns['nameserver-policy'];
+    if (policies && typeof policies === 'object') {
+      for (const key of Object.keys(policies)) {
+        if (key === 'rule-set:tiktok' || key === 'rule-set:tiktok_ip') {
+          delete policies[key];
+          continue;
+        }
+        const value = policies[key];
+        if (Array.isArray(value)) {
+          const filtered = value.filter((item) => typeof item !== 'string' || !item.endsWith('#TikTok'));
+          if (filtered.length !== value.length) {
+            if (filtered.length) policies[key] = filtered;
+            else delete policies[key];
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def build_wrapper(include_ehentai, disable_tiktok=False):
+    extra_calls = ''
+    if include_ehentai:
+        extra_calls += '  __myClashApplyEHentai(out);\n'
+    if disable_tiktok:
+        extra_calls += '  __myClashDisableTikTok(out);\n'
+    header = WRAPPER_HEADER.replace('__EXTRA_CALLS__', extra_calls)
     parts = [header, ADBLOCK_FN]
     if include_ehentai:
         parts.append(EHENTAI_FN)
+    if disable_tiktok:
+        parts.append(TIKTOK_DISABLE_FN)
     return '\n'.join(textwrap.dedent(part).strip('\n') + '\n' for part in parts)
 
 
-FULL_WRAPPER = build_wrapper(include_ehentai=False)
-LITE_WRAPPER = build_wrapper(include_ehentai=True)
+# 全量版：注入 EHentai 分组，并关闭 TikTok 分组
+FULL_WRAPPER = build_wrapper(include_ehentai=True, disable_tiktok=True)
+# 精简版：注入 EHentai 分组（上游精简版本身没有 TikTok 分组）
+LITE_WRAPPER = build_wrapper(include_ehentai=True, disable_tiktok=False)
+
+# 上游测试默认断言全量版不生成 EHentai 组；本地定制默认注入该组，跳过这一条默认关闭断言
+TEST_PATCH_MARKER = '// MyClash 本地定制：全量版默认启用 EHentai'
+TEST_INTEGRATION = 'Test/suites/integration.js'
+
+
+def patch_test_content(rel_path, content):
+    if rel_path != TEST_INTEGRATION:
+        return content
+    if TEST_PATCH_MARKER in content:
+        return content
+    anchor = "        h.assert(!groupByName(out['proxy-groups'], groupName), `默认不应生成 ${groupName} 组`);"
+    occurrences = content.count(anchor)
+    if occurrences != 1:
+        raise RuntimeError(f'上游测试结构变化，EHentai 断言补丁匹配到 {occurrences} 处（预期 1 处）')
+    guard = (
+        f"        {TEST_PATCH_MARKER}分组，跳过其默认关闭断言\n"
+        "        if (groupName === 'EHentai' && script.file === 'Script/concordScript.js') continue;\n"
+    )
+    return content.replace(anchor, guard + anchor)
 
 
 def fetch_text(url, attempts=3):
@@ -207,6 +292,7 @@ def main():
     for rel_path in TEST_FILES:
         print(f'同步 {rel_path}...')
         content = fetch_text(UPSTREAM_ROOT + rel_path)
+        content = patch_test_content(rel_path, content)
         Path(rel_path).parent.mkdir(parents=True, exist_ok=True)
         Path(rel_path).write_text(content, encoding='utf-8')
 

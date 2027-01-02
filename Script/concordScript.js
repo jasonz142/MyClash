@@ -2369,6 +2369,8 @@ const __myClashOriginalMain = main;
 main = function (config) {
   const out = __myClashOriginalMain(config);
   __myClashApplyAdBlock(out);
+  __myClashApplyEHentai(out);
+  __myClashDisableTikTok(out);
   return out;
 };
 
@@ -2398,5 +2400,123 @@ function __myClashApplyAdBlock(out) {
   }
   if (!rules.includes('DOMAIN-SUFFIX,360buyimg.com,DIRECT')) {
     rules.unshift('DOMAIN-SUFFIX,360buyimg.com,DIRECT');
+  }
+}
+
+function __myClashApplyEHentai(out) {
+  if (!out || typeof out !== 'object') return;
+  const groups = out['proxy-groups'];
+  const providers = out['rule-providers'];
+  const rules = out.rules;
+  if (!Array.isArray(groups) || !providers || !Array.isArray(rules)) return;
+  // 极简国内外分流模式下不注入 EHentai 分组（该模式仅保留基础策略组）
+  if (rules.includes('MATCH,默认代理')) return;
+
+  providers.ehentai = {
+    type: 'http',
+    format: 'mrs',
+    interval: 86400,
+    behavior: 'domain',
+    url: 'https://fastly.jsdelivr.net/gh/appshubcc/bett-rules@meta/geo/geosite/ehentai.mrs',
+    path: './ruleset/ehentai.mrs',
+  };
+
+  if (!groups.some((group) => group && group.name === 'EHentai')) {
+    // 复用现有直连分流组（Steam）作为模板，继承公共字段与当前可用策略列表
+    const template =
+      groups.find((group) => group && group.name === 'Steam') ||
+      groups.find((group) => group && Array.isArray(group.proxies) && group.proxies.includes('直连'));
+    const proxies = template ? [...template.proxies] : ['默认代理', '直连'];
+    const icon =
+      template && typeof template.icon === 'string'
+        ? template.icon.replace(/[^/]+\.svg$/, 'EHentai.svg')
+        : 'https://fastly.jsdelivr.net/gh/AIsouler/MyClash@main/Icons/svg/EHentai.svg';
+    const group = {
+      ...(template || { type: 'select' }),
+      name: 'EHentai',
+      type: 'select',
+      icon,
+      proxies,
+    };
+    delete group['default-selected'];
+    if (proxies.includes('美国')) group['default-selected'] = '美国';
+
+    const adIndex = groups.findIndex((item) => item && item.name === 'AdBlock');
+    const fallbackIndex = groups.findIndex((item) => item && item.name === '漏网之鱼');
+    const insertIndex = adIndex >= 0 ? adIndex : fallbackIndex;
+    if (insertIndex >= 0) groups.splice(insertIndex, 0, group);
+    else groups.push(group);
+
+    const globalGroup = groups.find((item) => item && item.name === 'GLOBAL');
+    if (globalGroup && Array.isArray(globalGroup.proxies) && !globalGroup.proxies.includes('EHentai')) {
+      const adGroupIndex = globalGroup.proxies.indexOf('AdBlock');
+      if (adGroupIndex >= 0) globalGroup.proxies.splice(adGroupIndex, 0, 'EHentai');
+      else globalGroup.proxies.push('EHentai');
+    }
+  }
+
+  if (!rules.includes('RULE-SET,ehentai,EHentai')) {
+    let index = rules.indexOf('RULE-SET,geolocation-!cn,默认代理');
+    if (index < 0) {
+      index = rules.findIndex((rule) => typeof rule === 'string' && rule.startsWith('MATCH,'));
+    }
+    if (index >= 0) rules.splice(index, 0, 'RULE-SET,ehentai,EHentai');
+    else rules.push('RULE-SET,ehentai,EHentai');
+  }
+}
+
+function __myClashDisableTikTok(out) {
+  if (!out || typeof out !== 'object') return;
+  const groups = out['proxy-groups'];
+  const providers = out['rule-providers'];
+  const rules = out.rules;
+  if (!Array.isArray(groups)) return;
+
+  // 移除 TikTok 策略组
+  for (let i = groups.length - 1; i >= 0; i--) {
+    if (groups[i] && groups[i].name === 'TikTok') groups.splice(i, 1);
+  }
+  // 从 GLOBAL 等策略组的成员列表中移除 TikTok
+  for (const group of groups) {
+    if (group && Array.isArray(group.proxies)) {
+      group.proxies = group.proxies.filter((name) => name !== 'TikTok');
+    }
+  }
+  // 移除 TikTok 专属规则集
+  if (providers && typeof providers === 'object') {
+    for (const key of Object.keys(providers)) {
+      if (key === 'tiktok' || key === 'tiktok_ip') delete providers[key];
+    }
+  }
+  // 移除指向 TikTok 分组的规则
+  if (Array.isArray(rules)) {
+    for (let i = rules.length - 1; i >= 0; i--) {
+      const rule = rules[i];
+      if (typeof rule !== 'string') continue;
+      const body = rule.endsWith(',no-resolve') ? rule.slice(0, -',no-resolve'.length) : rule;
+      const target = body.slice(body.lastIndexOf(',') + 1).trim();
+      if (target === 'TikTok') rules.splice(i, 1);
+    }
+  }
+  // 清理 DNS 中引用 TikTok 分组的策略
+  const dns = out.dns;
+  if (dns && typeof dns === 'object') {
+    const policies = dns['nameserver-policy'];
+    if (policies && typeof policies === 'object') {
+      for (const key of Object.keys(policies)) {
+        if (key === 'rule-set:tiktok' || key === 'rule-set:tiktok_ip') {
+          delete policies[key];
+          continue;
+        }
+        const value = policies[key];
+        if (Array.isArray(value)) {
+          const filtered = value.filter((item) => typeof item !== 'string' || !item.endsWith('#TikTok'));
+          if (filtered.length !== value.length) {
+            if (filtered.length) policies[key] = filtered;
+            else delete policies[key];
+          }
+        }
+      }
+    }
   }
 }

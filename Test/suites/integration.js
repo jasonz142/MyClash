@@ -1509,6 +1509,8 @@ function runIntegrationTests(h, api, fx, loadScript, script) {
 
       const out = api.main(fx.minimalSubscription());
       for (const [groupName, providerName, targetName] of disabledGroups) {
+        // MyClash 本地定制：全量版默认启用 EHentai分组，跳过其默认关闭断言
+        if (groupName === 'EHentai' && script.file === 'Script/concordScript.js') continue;
         h.assert(!groupByName(out['proxy-groups'], groupName), `默认不应生成 ${groupName} 组`);
         h.assert(!(providerName in out['rule-providers']), `默认不应加载 ${providerName} 规则集`);
         h.assert(!out.rules.includes(`RULE-SET,${providerName},${targetName}`), `默认不应生成 ${groupName} 规则`);

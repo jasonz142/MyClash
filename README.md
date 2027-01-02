@@ -5,7 +5,8 @@
 ## 个人定制内容
 - AdBlock 组新增 `adblockmihomo` 规则集（217heidai/adblockfilters，8 小时更新）
 - 放行京东图片域 `360buyimg.com`，避免被去广告规则误杀
-- 精简版 `concordScriptLite.js` 额外增加 `EHentai` 分组（默认美国，由输出后处理注入）
+- 全量版与精简版均启用 `EHentai` 分组（默认美国，由输出后处理注入）
+- 全量版关闭 `TikTok` 分组（输出后处理移除其分组、规则集、规则与 DNS 策略）
 
 ## 自动同步机制
 - 每小时第 17 分钟（或手动触发）从上游拉取
